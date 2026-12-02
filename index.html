@@ -1,0 +1,1493 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EB House Twin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: filter bar across the top; zoomable plan (sticky on wide screens) beside a task/asset panel; stacks on phones. */
+:root {
+  --bg: #EDF1EC; --surface: #FFFFFF; --ink: #1C2A23; --muted: #5A6A61; --line: #CAD4CC;
+  --room: #F6F8F4; --wall: #2B3832; --door: #8A6A45; --plan: #FFFFFF;
+  --accent: #D9602A; --accent-ink: #FFFFFF; --accent-soft: #FBE6DA;
+  --high: #B93A2A; --med: #A77B12; --done: #3B7C54; --warn-soft: #FFF2CC;
+  --lawn: #E3EEDB; --lawn-edge: #9DB58C; --pave: #E4E2DD; --roof: #D5D9D6; --zone: #EEF1EC; --zone-edge: #B9C3BB;
+  --wood: #8B5A2B; --gate: #C98A2E; --glass: #3F86C9; --equip: #DDE3DF; --equip-edge: #7C8B83;
+  --sky3d: #DDE7EE; --edge3d: #2B3832;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111714; --surface: #19211D; --ink: #E3EBE6; --muted: #98A79F; --line: #2D3A33;
+  --room: #212A25; --wall: #C9D4CD; --door: #C9A272; --plan: #19211D;
+  --accent: #F08A4B; --accent-ink: #1A110B; --accent-soft: #3A2418;
+  --high: #EE7461; --med: #E0B54A; --done: #63B585; --warn-soft: #3A3218;
+  --lawn: #1E2C20; --lawn-edge: #48624A; --pave: #2B2E2B; --roof: #333B37; --zone: #222A26; --zone-edge: #3B4741;
+  --wood: #B98654; --gate: #E0A54E; --glass: #6FB0EA; --equip: #2E3833; --equip-edge: #8FA198; --sky3d: #24303A; --edge3d: #0B100D; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111714; --surface: #19211D; --ink: #E3EBE6; --muted: #98A79F; --line: #2D3A33;
+  --room: #212A25; --wall: #C9D4CD; --door: #C9A272; --plan: #19211D;
+  --accent: #F08A4B; --accent-ink: #1A110B; --accent-soft: #3A2418;
+  --high: #EE7461; --med: #E0B54A; --done: #63B585; --warn-soft: #3A3218;
+  --lawn: #1E2C20; --lawn-edge: #48624A; --pave: #2B2E2B; --roof: #333B37; --zone: #222A26; --zone-edge: #3B4741;
+  --wood: #B98654; --gate: #E0A54E; --glass: #6FB0EA; --equip: #2E3833; --equip-edge: #8FA198; --sky3d: #24303A; --edge3d: #0B100D; color-scheme: dark }
+
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.45; }
+.app { display: grid; grid-template-columns: minmax(0,1fr) 400px; gap: 14px 20px; max-width: 1320px; margin: 0 auto;
+  padding-block: 18px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.top { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+h1 { font-family: var(--display); font-size: 1.6rem; margin: 0; letter-spacing: -.01em; }
+.sub { color: var(--muted); font-size: .88rem; margin: 0; }
+.me { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--muted); }
+.me select { width: auto; padding: 6px 8px; font-size: 15px; }
+.iconbtn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; width: 36px; height: 36px; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.iconbtn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+/* Filter bar */
+.filterbar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; min-width: 0; }
+.chips { display: flex; gap: 6px; overflow-x: auto; flex: 1 1 320px; min-width: 0; scrollbar-width: none; padding: 2px; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 6px 12px; font: 500 .84rem var(--body); cursor: pointer; white-space: nowrap; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); display: inline-block; flex: none; }
+.fright { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.fright select { width: auto; padding: 6px 8px; font-size: 15px; }
+.seg { display: flex; gap: 3px; background: var(--surface); border: 1px solid var(--line); padding: 3px; border-radius: 10px; }
+.seg button { flex: 1; font: 600 .84rem var(--display); border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+
+/* Map */
+.mapcard { background: var(--plan); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0;
+  position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); align-self: start; }
+.maprow { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.tabs { display: flex; gap: 4px; background: var(--bg); padding: 4px; border-radius: 10px; max-width: 100%; overflow-x: auto; }
+.tabs button { font: 600 .9rem var(--display); border: 0; background: transparent; color: var(--muted); padding: 7px 14px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+.tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.tools { display: flex; gap: 6px; align-items: center; }
+.toolbtn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; height: 36px; min-width: 36px; padding: 0 10px; font: 600 .9rem var(--display); cursor: pointer; }
+.toolbtn.accent { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.toolbtn[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.placebar { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; font-size: .88rem; font-weight: 500; }
+.map { width: 100%; display: block; max-height: calc(100dvh - 190px); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; border-radius: 8px; background: var(--plan); }
+.map.placing { cursor: crosshair; }
+.stage3d { position: relative; width: 100%; height: min(68vh, calc(100dvh - 190px)); min-height: 340px; border-radius: 8px; overflow: hidden;
+  background: linear-gradient(var(--sky3d), var(--plan) 75%); touch-action: none; user-select: none; -webkit-user-select: none; }
+.stage3d canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.stage3d canvas.dragging { cursor: grabbing; }
+.stage3d.placing canvas { cursor: crosshair; }
+.msg3d { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; color: var(--muted); font-size: .92rem; pointer-events: none; }
+.edges3d { position: absolute; top: 8px; right: 8px; }
+.edges3d[aria-pressed="true"] { outline: none; }
+.edges3d[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+#dimseg button { padding: 6px 12px; }
+.mapfoot { display: flex; justify-content: space-between; color: var(--muted); font-size: .75rem; gap: 8px; flex-wrap: wrap; }
+
+.room { outline: none; }
+.room path { fill: var(--room); stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.room.selected path { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+.room:focus-visible path { stroke: var(--accent); stroke-width: 2; }
+.wall { fill: var(--wall); }
+.opening { fill: var(--plan); }
+.el { outline: none; }
+.el .leaf { stroke: var(--door); stroke-width: .3; stroke-linecap: round; fill: none; }
+.el .hit { fill: transparent; }
+.el.isasset .leaf { stroke: var(--accent); }
+.el.selected .leaf { stroke: var(--accent); stroke-width: .5; }
+.el.selected .hit, .el:focus-visible .hit { fill: var(--accent-soft); opacity: .8; }
+.room.zone path { fill: var(--zone); stroke: var(--zone-edge); }
+.room.zone.z-Yard path { fill: var(--lawn); stroke: var(--lawn-edge); stroke-dasharray: 6 4; }
+.room.zone.z-Driveway path, .room.zone.z-Front path { fill: var(--pave); }
+.room.zone.z-House path { fill: var(--roof); stroke: var(--wall); }
+.room.zone.selected path { fill: var(--accent-soft); stroke: var(--accent); }
+.backdrop { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; pointer-events: none; }
+.win .glass { stroke: var(--glass); stroke-width: .42; stroke-linecap: butt; }
+.win .mull { stroke: var(--plan); stroke-width: .12; }
+.win .hit { fill: transparent; }
+.win.isasset .glass { stroke: var(--accent); }
+.win.selected .glass { stroke: var(--accent); stroke-width: .6; }
+.win.selected .hit, .win:focus-visible .hit { fill: var(--accent-soft); opacity: .8; }
+.gel { outline: none; }
+.gel .shape { fill: var(--equip); stroke: var(--equip-edge); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.gel.c-Fence .shape { fill: var(--wood); stroke: none; }
+.gel.c-Gate .shape { fill: var(--gate); stroke: none; }
+.gel.c-Chimney .shape { fill: var(--wall); stroke: none; }
+.gel .hitline { fill: none; stroke: transparent; stroke-width: 18; vector-effect: non-scaling-stroke; }
+.gel.isasset .shape { fill: var(--accent); }
+.gel.selected .shape { fill: var(--accent); }
+.gel.selected .hitline, .gel:focus-visible .hitline { stroke: var(--accent-soft); stroke-opacity: .7; }
+.rlabel { fill: var(--ink); font-family: var(--display); font-weight: 600; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.rlabel.small { fill: var(--muted); font-family: var(--mono); font-weight: 400; }
+.pin { cursor: pointer; outline: none; }
+.pin .halo { fill: transparent; }
+.pin .body { stroke: var(--plan); stroke-width: 2; }
+.pin text, .cluster text { fill: #fff; font: 700 11px var(--body); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.pin.done { opacity: .45; }
+.pin.sel .halo { fill: none; stroke: var(--accent); stroke-width: 3; }
+.pin:focus-visible .halo { stroke: var(--ink); stroke-width: 2; }
+.pin.draft .body { stroke: var(--accent); stroke-dasharray: 3 2; fill: var(--surface); }
+.pin.draft text { fill: var(--accent); }
+.cluster { cursor: pointer; }
+.cluster .body { fill: var(--ink); stroke: var(--plan); stroke-width: 2; }
+.cluster text { fill: var(--surface); }
+
+/* Panel */
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 14px; min-width: 0; align-self: start; }
+.panel h2 { font-family: var(--display); font-size: 1.3rem; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.eyebrow { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.backbtn { border: 0; background: none; color: var(--accent); font: 600 .85rem var(--body); padding: 0; cursor: pointer; width: fit-content; }
+.meta { color: var(--muted); margin: 2px 0 0; font-size: .86rem; }
+.hint { color: var(--muted); font-size: .8rem; margin: 0; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: .82rem; margin: 0; }
+.facts dt { color: var(--muted); } .facts dd { margin: 0; font-family: var(--mono); overflow-wrap: anywhere; }
+.sect { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.sect h3 { font: 600 .74rem var(--body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; display: flex; gap: 6px; align-items: center; }
+.n { font-family: var(--mono); font-weight: 400; }
+
+form.add, .promote, .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+form.add, .promote { padding: 12px; background: var(--bg); border-radius: 10px; }
+.promote p { grid-column: 1 / -1; margin: 0; font-size: .88rem; }
+.full { grid-column: 1 / -1; }
+label.f { display: flex; flex-direction: column; gap: 3px; font-size: .74rem; color: var(--muted); font-weight: 600; letter-spacing: .02em; min-width: 0; }
+input, select, textarea { font: 400 16px var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; width: 100%; box-sizing: border-box; }
+textarea { resize: vertical; }
+input[type="color"] { padding: 2px; height: 38px; width: 44px; flex: none; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.titleinput { font: 600 1.25rem var(--display); border-color: transparent; padding: 4px 6px; margin-left: -6px; background: transparent; }
+.titleinput:hover { border-color: var(--line); }
+.primary { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 8px; padding: 10px 14px; font: 600 .95rem var(--display); cursor: pointer; }
+form .primary, .promote .primary { grid-column: 1 / -1; }
+.primary.sm { padding: 8px 12px; font-size: .85rem; }
+.ghost { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 8px 12px; font: 600 .85rem var(--display); cursor: pointer; }
+.textbtn { border: 0; background: none; color: var(--muted); font: 500 .82rem var(--body); text-decoration: underline; cursor: pointer; padding: 0; width: fit-content; }
+.textbtn.danger { color: var(--high); }
+.textbtn.accent { color: var(--accent); }
+
+ul.tasks, ul.assets, ul.comments, ul.reflist, ul.setlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.task { display: grid; grid-template-columns: 30px minmax(0,1fr); gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); align-items: start; }
+.task:first-child { border-top: 0; }
+.check { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); background: transparent; cursor: pointer; display: grid; place-items: center; color: transparent; padding: 0; margin-top: 1px; }
+.check:hover { border-color: var(--done); }
+.task.done .check { background: var(--done); border-color: var(--done); color: var(--surface); }
+.task.done .ttitle { text-decoration: line-through; color: var(--muted); }
+.tbody { border: 0; background: none; color: inherit; text-align: left; padding: 0; cursor: pointer; font: inherit; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tbody:hover .ttitle { color: var(--accent); }
+.ttitle { font-weight: 600; overflow-wrap: anywhere; }
+.ex { font: 500 .66rem var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 4px; vertical-align: 2px; }
+.tmeta { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: .79rem; color: var(--muted); align-items: center; }
+.tchip { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); font-weight: 500; }
+.pri { font-weight: 600; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; }
+.pri.high { color: var(--high); } .pri.med { color: var(--med); } .pri.low { color: var(--muted); }
+.overdue { color: var(--high); font-weight: 600; }
+.loc { color: var(--ink); background: var(--bg); border-radius: 5px; padding: 0 6px; }
+.loc.free { background: transparent; border: 1px dashed var(--line); }
+.arow { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); padding: 9px 2px; font: 500 .92rem var(--body); text-align: left; cursor: pointer; }
+.arow:hover { color: var(--accent); }
+.arow .kind { color: var(--muted); font-size: .76rem; margin-left: 6px; }
+.count { font: 600 .75rem var(--body); background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 1px 8px; }
+.count.zero { background: transparent; color: var(--muted); }
+.group h3 { font: 600 .74rem var(--body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 6px 0 4px; }
+
+.comments li { padding: 8px 0; border-top: 1px solid var(--line); }
+.comments li:first-child { border-top: 0; }
+.comments .cby { font-size: .8rem; color: var(--muted); } .comments .cby b { color: var(--ink); }
+.comments p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.comments .sys { font-size: .78rem; color: var(--muted); font-style: italic; }
+.cform { display: flex; gap: 8px; align-items: flex-end; }
+
+.photos { display: flex; flex-wrap: wrap; gap: 8px; }
+.ph { position: relative; }
+.thumb { width: 64px; height: 64px; border-radius: 8px; border: 1px solid var(--line); cursor: zoom-in; padding: 0; background: var(--bg); display: block; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; display: block; }
+.ph .rdel { position: absolute; top: -6px; right: -6px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; width: 22px; height: 22px; padding: 0; font-size: .9rem; }
+.reflist li { display: grid; grid-template-columns: 28px minmax(0,1fr) auto; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
+.reflist li:first-child { border-top: 0; }
+.ricon { width: 28px; height: 28px; border-radius: 6px; background: var(--bg); display: grid; place-items: center; color: var(--muted); font: 600 .58rem var(--mono); }
+.rinfo { min-width: 0; display: flex; flex-direction: column; }
+.rinfo a { color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+.rinfo span { font-size: .75rem; color: var(--muted); }
+.rdel { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 1.1rem; line-height: 1; padding: 4px 6px; border-radius: 6px; }
+.rdel.arm, .ph .rdel.arm { background: var(--high); color: var(--surface); border-color: var(--high); font-size: .68rem; font-weight: 700; width: auto; padding: 4px 6px; }
+.refadd { display: flex; gap: 6px; flex-wrap: wrap; }
+.chipbtn { display: inline-flex; align-items: center; gap: 6px; border: 1.5px dashed var(--line); background: transparent; color: var(--muted); border-radius: 8px; padding: 7px 12px; font: 500 .84rem var(--body); cursor: pointer; }
+.chipbtn:hover { border-color: var(--accent); color: var(--accent); }
+.linkform { display: grid; gap: 6px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.fieldadd { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 6px; }
+.fieldadd select { width: auto; }
+.setlist li { display: flex; gap: 8px; align-items: center; padding: 5px 0; }
+.setlist .used { font-size: .75rem; color: var(--muted); white-space: nowrap; }
+.empty { color: var(--muted); font-size: .88rem; margin: 0; }
+.foot { color: var(--muted); font-size: .78rem; border-top: 1px solid var(--line); padding-top: 12px; margin: 0; }
+
+.lightbox { position: fixed; inset: 0; background: rgba(8,12,10,.88); display: grid; place-items: center; z-index: 50; padding: calc(env(safe-area-inset-top,0px) + 20px) 20px calc(env(safe-area-inset-bottom,0px) + 20px); }
+.lightbox img { max-width: 100%; max-height: 82vh; border-radius: 10px; }
+.lightbox button { position: absolute; top: calc(env(safe-area-inset-top,0px) + 14px); right: calc(env(safe-area-inset-right,0px) + 14px); background: #fff; color: #111; border: 0; border-radius: 999px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+.toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom,0px) + 18px); transform: translateX(-50%); background: var(--ink); color: var(--surface); padding: 10px 16px; border-radius: 10px; font-size: .88rem; z-index: 60; max-width: calc(100% - 32px); }
+.loaderr { color: var(--high); }
+
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; }
+  .mapcard { position: static; }
+  .map { max-height: 68vh; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div>
+      <h1>EB House Twin</h1>
+      <p class="sub" id="subline">Loading the model…</p>
+    </div>
+    <div class="me">
+      <label for="me-select">You are</label><select id="me-select"></select>
+      <button type="button" class="iconbtn" id="settings-btn" aria-label="Settings" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    </div>
+  </header>
+
+  <div class="filterbar" id="filterbar" aria-label="Filters"></div>
+
+  <section class="mapcard" aria-label="Floor plan">
+    <div class="maprow">
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div class="tools">
+        <div class="seg" id="dimseg" role="group" aria-label="View"><button type="button" data-dim="2d" aria-pressed="true">2D</button><button type="button" data-dim="3d" aria-pressed="false">3D</button></div>
+        <button type="button" class="toolbtn accent" id="place-btn" aria-pressed="false">+ Task</button>
+        <button type="button" class="toolbtn" id="zout" aria-label="Zoom out">−</button>
+        <button type="button" class="toolbtn" id="zin" aria-label="Zoom in">+</button>
+        <button type="button" class="toolbtn" id="zfit">Fit</button>
+      </div>
+    </div>
+    <div class="placebar" id="placebar" hidden><span id="placetext">Tap the plan where the task goes.</span><button type="button" class="ghost" id="place-cancel">Cancel</button></div>
+    <svg id="plan" class="map" role="application" aria-label="Floor plan"><g id="base"></g><g id="over"></g></svg>
+    <div class="stage3d" id="stage3d" hidden>
+      <canvas id="c3d" aria-label="3D model. Drag to orbit, tap to select."></canvas>
+      <div class="msg3d" id="msg3d" hidden></div>
+      <button type="button" class="toolbtn edges3d" id="edges3d" aria-pressed="true">Outlines</button>
+    </div>
+    <div class="mapfoot"><span id="foot-left">Pinch or scroll to zoom · drag to move</span><span id="foot-right">Select a task, then drag its pin to the exact spot</span></div>
+  </section>
+
+  <aside class="panel" id="panel" aria-live="polite"></aside>
+</div>
+
+<div class="lightbox" id="lightbox" hidden><button type="button">Close</button><img id="lbimg" alt="Reference photo"></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function(){
+/* ================= Constants ================= */
+const DBNAME = 'ebHouseTwin', LS_OLD = 'ebHouseTwin.v2';
+const PRI = {high:'High', med:'Medium', low:'Low'}, priRank = {high:0, med:1, low:2};
+const DEFAULT_TYPES = [
+  {id:'repair', name:'Repair', color:'#C8452D'}, {id:'maint', name:'Maintenance', color:'#2F6FD1'},
+  {id:'clean', name:'Cleaning', color:'#14917F'}, {id:'inspect', name:'Inspection', color:'#7A4CC2'},
+  {id:'project', name:'Project', color:'#B7791F'}, {id:'yard', name:'Yard work', color:'#4F8A1F'}];
+const F = (name, type='text') => ({name, type});
+const BASE = [F('Manufacturer'), F('Model'), F('Serial'), F('Install date','date'), F('Warranty end','date'), F('Cost'), F('Vendor / installer')];
+const DEFAULT_CAT_FIELDS = {
+  'Room': [F('Paint color'), F('Flooring'), F('Ceiling height')],
+  'Outdoor area': [F('Surface / material'), F('Last treated','date'), F('Vendor / installer')],
+  'Fence / gate': [F('Material'), F('Height'), F('Installed','date'), F('Installer'), F('Last stained / sealed','date')],
+  'Appliance': BASE, 'HVAC': [...BASE, F('Filter size')], 'Plumbing': BASE, 'Electrical': BASE, 'Electronics': BASE,
+  'Furniture': [F('Purchased','date'), F('Cost'), F('Store')],
+  'Door / window': [F('Manufacturer'), F('Model'), F('Size'), F('Install date','date')],
+  'Structure': [F('Material'), F('Install date','date'), F('Installer')],
+  'Vehicle': [F('Year / make / model'), F('VIN'), F('Plate'), F('Mileage'), F('Oil type'), F('Registration due','date')],
+  'Landscape': [F('Species / type'), F('Planted','date')], 'Other': BASE };
+const MAX_FILE = 25 * 1024 * 1024;
+
+/* ================= Helpers ================= */
+const $ = id => document.getElementById(id);
+const today = new Date(); today.setHours(0,0,0,0);
+const iso = d => { const x = new Date(today); x.setDate(x.getDate()+d); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); };
+const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-3);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = d => d ? new Date(d+'T00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}) : '';
+const when = ts => new Date(ts).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const fmtSize = b => b < 1024 ? b+' B' : b < 1048576 ? (b/1024).toFixed(0)+' KB' : (b/1048576).toFixed(1)+' MB';
+const host = u => { try { return new URL(u).hostname.replace(/^www\./,''); } catch(e){ return u; } };
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(()=>t.hidden = true, 2600); }
+
+const area = p => Math.abs(p.reduce((s,a,i)=>{ const b = p[(i+1)%p.length]; return s + a[0]*b[1]-b[0]*a[1]; }, 0))/2;
+const bbox = p => { const xs = p.map(q=>q[0]), ys = p.map(q=>q[1]); return {x0:Math.min(...xs), x1:Math.max(...xs), y0:Math.min(...ys), y1:Math.max(...ys)}; };
+function centroid(p){
+  let A=0, cx=0, cy=0;
+  p.forEach((a,i)=>{ const b = p[(i+1)%p.length], f = a[0]*b[1]-b[0]*a[1]; A += f; cx += (a[0]+b[0])*f; cy += (a[1]+b[1])*f; });
+  if (Math.abs(A) < 1e-6){ const b = bbox(p); return [(b.x0+b.x1)/2, (b.y0+b.y1)/2]; }
+  return [cx/(3*A), cy/(3*A)];
+}
+function inPoly(x, y, p){
+  let c = false;
+  for (let i=0, j=p.length-1; i<p.length; j=i++){
+    const [xi,yi] = p[i], [xj,yj] = p[j];
+    if (((yi>y) !== (yj>y)) && (x < (xj-xi)*(y-yi)/(yj-yi)+xi)) c = !c;
+  }
+  return c;
+}
+const pathD = p => 'M' + p.map(q => q[0].toFixed(2)+' '+q[1].toFixed(2)).join('L') + 'Z';
+
+/* ================= Storage (IndexedDB, falls back to memory) ================= */
+let idb = null; const mem = {kv:new Map(), files:new Map()};
+function openDB(){
+  return new Promise(res => {
+    try {
+      const r = indexedDB.open(DBNAME, 1);
+      r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('kv'); d.createObjectStore('files'); };
+      r.onsuccess = () => res(r.result); r.onerror = () => res(null); r.onblocked = () => res(null);
+    } catch(e){ res(null); }
+  });
+}
+function dbGet(store, key){
+  if (!idb) return Promise.resolve(mem[store].get(key));
+  return new Promise(res => { try { const r = idb.transaction(store).objectStore(store).get(key); r.onsuccess = () => res(r.result); r.onerror = () => res(undefined); } catch(e){ res(undefined); } });
+}
+function dbPut(store, key, val){
+  if (!idb){ mem[store].set(key, val); return Promise.resolve(true); }
+  return new Promise(res => { try { const t = idb.transaction(store,'readwrite'); t.objectStore(store).put(val, key); t.oncomplete = () => res(true); t.onerror = t.onabort = () => res(false); } catch(e){ res(false); } });
+}
+function dbDel(store, key){
+  if (!idb){ mem[store].delete(key); return Promise.resolve(true); }
+  return new Promise(res => { try { const t = idb.transaction(store,'readwrite'); t.objectStore(store).delete(key); t.oncomplete = () => res(true); t.onerror = t.onabort = () => res(false); } catch(e){ res(false); } });
+}
+function dbClear(store){
+  if (!idb){ mem[store].clear(); return Promise.resolve(true); }
+  return new Promise(res => { try { const t = idb.transaction(store,'readwrite'); t.objectStore(store).clear(); t.oncomplete = () => res(true); t.onerror = t.onabort = () => res(false); } catch(e){ res(false); } });
+}
+let saveTimer;
+function save(){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => { if (!(await dbPut('kv','state', state))) toast('Could not save on this device.'); }, 200);
+}
+const urlCache = new Map();
+async function refURL(id){
+  if (urlCache.has(id)) return urlCache.get(id);
+  const b = await dbGet('files', id); if (!b) return null;
+  const u = URL.createObjectURL(b); urlCache.set(id, u); return u;
+}
+function hydrate(root){
+  root.querySelectorAll('[data-src-ref]').forEach(async el => {
+    const u = await refURL(el.dataset.srcRef); if (!u) return;
+    if (el.tagName === 'IMG') el.src = u; else el.href = u;
+  });
+}
+
+/* ================= Model ================= */
+let model, els = {}, fits = [], views = [], levelIdx = 0;
+const flip = p => p.map(q => [q[0], -q[1]]);   // IFC north-up -> SVG y-down
+const ELCAT = {Window:'Door / window', Door:'Door / window', Fence:'Fence / gate', Gate:'Fence / gate', Chimney:'Structure'};
+const perim = p => p.reduce((s,a,i) => { const b = p[(i+1)%p.length]; return s + Math.hypot(b[0]-a[0], b[1]-a[1]); }, 0);
+function bbOf(polys){ return bbox(polys.flat()); }
+function linear(d, li, kind){
+  const at = [d.at[0], -d.at[1]], dir = [d.dir[0], -d.dir[1]], w = d.width, mid = [at[0]+dir[0]*w/2, at[1]+dir[1]*w/2];
+  const fam = (d.type || '').split(':')[0] || kind;
+  els[d.id] = {id:d.id, kind:'element', shape:kind, level:li, category:kind, name: d.name || (kind + ' · ' + fam), type:d.type, revitId:d.revitId,
+    at, dir, width:w, c:mid, bb:{x0:mid[0]-w/2, x1:mid[0]+w/2, y0:mid[1]-w/2, y1:mid[1]+w/2}};
+}
+function indexModel(){
+  model.levels.forEach((L, li) => {
+    L.kind = L.kind || 'floor';
+    L.rooms.forEach(r => {
+      const polys = (r.polys || [r.poly]).map(flip), main = flip(r.poly), id = r.id || r.guid;
+      r._id = id;
+      els[id] = {id, kind:'room', zone:!!r.zone, level:li, name:r.name, number:r.number, poly:main, polys,
+        area: polys.reduce((s,p) => s + area(p), 0), bb:bbOf(polys), c:centroid(main)};
+    });
+    (L.doors || []).forEach(d => { d.id = d.id || d.guid; linear(d, li, 'Door'); });
+    (L.windows || []).forEach(d => { d.id = d.id || d.guid; linear(d, li, 'Window'); });
+    (L.elements || []).forEach(g => {
+      const polys = g.polys.map(flip), big = polys.slice().sort((a,b) => perim(b) - perim(a))[0];
+      els[g.id] = {id:g.id, kind:'element', shape:'poly', level:li, category:g.category, name:g.name, type:g.type, revitId:g.revitId,
+        polys, c:centroid(big), bb:bbOf(polys)};
+    });
+    L._walls = (L.walls || []).map(flip); L._open = (L.openings || []).map(flip); L._back = (L.backdrop || []).map(flip);
+  });
+  // The lot gets its own frame; floors and attics share one so they line up when switching tabs
+  const frameOf = idxs => {
+    let b = {x0:1e9, x1:-1e9, y0:1e9, y1:-1e9};
+    idxs.forEach(li => { const L = model.levels[li];
+      [...L.rooms.flatMap(r => els[r._id].polys), ...L._walls, ...L._back, ...(L.elements||[]).flatMap(g => els[g.id].polys)].forEach(p => { const q = bbox(p);
+        b.x0 = Math.min(b.x0,q.x0); b.x1 = Math.max(b.x1,q.x1); b.y0 = Math.min(b.y0,q.y0); b.y1 = Math.max(b.y1,q.y1); }); });
+    const m = Math.max(3, (b.x1-b.x0)*0.03); return {x:b.x0-m, y:b.y0-m, w:b.x1-b.x0+2*m, h:b.y1-b.y0+2*m};
+  };
+  // Label spot: the centroid, unless it falls inside a smaller room (e.g. the Yard around the house)
+  const segDist = (x, y, p) => Math.min(...p.map((a,i) => { const b = p[(i+1)%p.length], dx = b[0]-a[0], dy = b[1]-a[1], L2 = dx*dx+dy*dy || 1e-9;
+    const t = clamp(((x-a[0])*dx + (y-a[1])*dy)/L2, 0, 1); return Math.hypot(x-(a[0]+t*dx), y-(a[1]+t*dy)); }));
+  Object.values(els).filter(e => e.kind === 'room').forEach(e => {
+    const others = roomsOn(e.level).filter(o => o !== e && o.area < e.area);
+    const free = (x, y) => e.polys.some(p => inPoly(x, y, p)) && !others.some(o => o.polys.some(p => inPoly(x, y, p)));
+    if (free(e.c[0], e.c[1])) return;
+    let best = null;
+    for (let a = 1; a < 24; a++) for (let b = 1; b < 24; b++){
+      const x = e.bb.x0 + (e.bb.x1-e.bb.x0)*a/24, y = e.bb.y0 + (e.bb.y1-e.bb.y0)*b/24;
+      if (!free(x, y)) continue;
+      const d = Math.min(...e.polys.map(p => segDist(x, y, p)), ...others.flatMap(o => o.polys.map(p => segDist(x, y, p))));
+      if (!best || d > best[0]) best = [d, x, y];
+    }
+    if (best) e.c = [best[1], best[2]];
+  });
+  const site = [], house = [];
+  model.levels.forEach((L, li) => (L.kind === 'site' ? site : house).push(li));
+  const fs = site.length ? frameOf(site) : null, fh = frameOf(house);
+  fits = model.levels.map((L, li) => site.includes(li) ? fs : fh);
+  views = fits.map(f => ({...f}));
+}
+const levelName = li => model.levels[li]?.name || '';
+const roomsOn = li => Object.values(els).filter(e => e.kind==='room' && e.level===li);
+function roomAt(li, x, y){
+  const hits = roomsOn(li).filter(r => r.polys.some(p => inPoly(x, y, p))).sort((a,b) => a.area-b.area);
+  return hits[0]?.id || null;
+}
+function roomBy(name){ return Object.values(els).find(e => e.kind==='room' && e.name===name)?.id; }
+
+/* ================= State ================= */
+let state, sel = null, back = [], placing = false, draft = null, listMode = 'tasks', assetTab = 'tasks', armed = null, linkOpen = null, settingsOpen = false;
+let fType = 'all', fWho = 'All', fStatus = 'open';
+const isRoom = id => els[id]?.kind === 'room';
+const isAsset = id => isRoom(id) || !!state.assets[id]?.promoted;
+function A(id){
+  const a = state.assets[id] || (state.assets[id] = {});
+  a.fields = a.fields || {}; a.refs = a.refs || [];
+  return a;
+}
+const elCat = e => ELCAT[e?.category] || (state.catFields[e?.category] ? e.category : 'Other');
+const catOf = id => isRoom(id) ? (els[id].zone ? 'Outdoor area' : 'Room') : (state.assets[id]?.category || elCat(els[id]));
+const nameOf = id => state.assets[id]?.name || els[id]?.name || 'Missing from model';
+const typeOf = id => state.types.find(t => t.id === id) || {id:'none', name:'No type', color:'#6B7280'};
+const assigneeList = () => [...state.people, 'Anyone'];
+const taskById = id => state.tasks.find(t => t.id === id);
+function assetsOn(li){
+  const rooms = roomsOn(li).map(e => e.id).sort((a,b) => nameOf(a).localeCompare(nameOf(b)));
+  const items = Object.keys(state.assets).filter(id => state.assets[id].promoted && els[id]?.level === li).sort((a,b) => nameOf(a).localeCompare(nameOf(b)));
+  return [...rooms, ...items];
+}
+function tasksForAsset(id){
+  return state.tasks.filter(t => t.assetId === id || (isRoom(id) && t.roomId === id));
+}
+const openCount = id => tasksForAsset(id).filter(t => t.status === 'open').length;
+function passes(t){
+  if (fType !== 'all' && t.typeId !== fType) return false;
+  if (fWho !== 'All' && t.assignee !== fWho) return false;
+  if (fStatus !== 'all' && t.status !== fStatus) return false;
+  return true;
+}
+function logTo(t, text){ t.comments.push({id:uid(), by:state.me, at:Date.now(), text, sys:true}); }
+
+function defaults(s){
+  s = s || {};
+  s.v = 3; s.me = s.me || 'Me';
+  s.people = s.people?.length ? s.people : ['Me','Partner','Kids'];
+  s.types = s.types?.length ? s.types : DEFAULT_TYPES.map(t => ({...t}));
+  s.catFields = s.catFields || {};
+  Object.entries(DEFAULT_CAT_FIELDS).forEach(([k,v]) => { if (!s.catFields[k]) s.catFields[k] = JSON.parse(JSON.stringify(v)); });
+  s.assets = s.assets || {}; s.refs = s.refs || {}; s.tasks = s.tasks || [];
+  s.tasks.forEach(t => { t.refs = t.refs || []; t.comments = t.comments || []; });
+  return s;
+}
+function seed(){
+  const mk = (room, dx, dy, title, typeId, assignee, due, priority, attach=true) => {
+    const id = roomBy(room); if (!id) return null; const e = els[id];
+    return {id:uid(), title, typeId, assetId:attach ? id : null, level:e.level, x:e.c[0]+dx, y:e.c[1]+dy, roomId:id, status:'open',
+      assignee, due, priority, created:Date.now(), by:'Me', refs:[], comments:[], example:true};
+  };
+  const tasks = [
+    mk('Kitchen',-4,-1,'Fix slow drain in sink','repair','Partner',iso(4),'med'),
+    mk('Kitchen',3,2,'Deep clean the oven','clean','Kids',iso(6),'low'),
+    mk('Kitchen',5,-3,'Touch up paint by the back door','project','Me',iso(15),'low',false),
+    mk('Garage',0,2,'Organize shelves and clear the floor','clean','Kids',iso(9),'low'),
+    mk('Laundry',0,0,'Clean dryer vent','maint','Me',iso(-1),'high'),
+    mk('Living Room',-3,1,'Replace smoke detector battery','maint','Me',iso(2),'high'),
+    mk('Master Bathroom',3,0,'Re-caulk the tub','repair','Me',iso(12),'med'),
+    mk("Zoe's Room",0,-4,'Check window seal for a draft','inspect','Partner',iso(5),'med',false),
+    mk('Shed',0,1,'Clean out and re-hang tools','clean','Kids',iso(10),'low'),
+    mk('Driveway',0,-6,'Pressure wash the driveway','clean','Me',iso(20),'low'),
+    mk('Yard',6,4,'Reseed the bare patch','yard','Partner',iso(8),'med',false)
+  ].filter(Boolean);
+  // A location-only pin on the fence line near the single gate
+  const g = els['el:Single gate (4ft)'];
+  if (g) tasks.push({id:uid(), title:'Loose pickets next to the side gate', typeId:'repair', assetId:null, level:g.level, x:g.c[0]+5, y:g.c[1],
+    roomId:roomAt(g.level, g.c[0]+5, g.c[1]), status:'open', assignee:'Me', due:iso(14), priority:'med', created:Date.now(), by:'Me', refs:[], comments:[], example:true});
+  if (tasks[0]){
+    const t0 = Date.now();
+    tasks[0].comments = [
+      {id:uid(), by:'Partner', at:t0-86400000*2, text:'Plunger did not help. Probably needs the trap cleaned out.'},
+      {id:uid(), by:'Me', at:t0-86400000, text:'I can pull the trap this weekend. Need a bucket and new washers.'}];
+  }
+  return defaults({tasks});
+}
+function dataURLtoBlob(u){
+  const [h, b64] = u.split(','); const mime = (h.match(/data:(.*?);/)||[])[1] || 'image/jpeg';
+  const bin = atob(b64); const arr = new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], {type:mime});
+}
+async function migrateV2(){
+  let old; try { old = JSON.parse(localStorage.getItem(LS_OLD)); } catch(e){}
+  if (!old?.tasks) return null;
+  const s = defaults({});
+  Object.entries(old.promoted || {}).forEach(([id,p]) => { s.assets[id] = {promoted:true, name:p.name, category:p.category, fields:{}, refs:[]}; });
+  for (const t of old.tasks){
+    const e = els[t.assetId]; if (!e) continue;
+    const nt = {id:t.id, title:t.title, typeId:'maint', assetId:t.assetId, level:e.level, x:e.c[0], y:e.c[1], roomId:isRoom(t.assetId) ? t.assetId : roomAt(e.level, e.c[0], e.c[1]),
+      status:t.status, assignee:t.assignee, due:t.due, priority:t.priority, created:Date.now(), by:'Me', refs:[], comments:[], example:t.example};
+    for (const p of (t.photos || [])){
+      try { const blob = dataURLtoBlob(p), rid = uid(); await dbPut('files', rid, blob);
+        s.refs[rid] = {id:rid, kind:'photo', name:'Photo', mime:blob.type, size:blob.size, added:Date.now(), by:'Me'}; nt.refs.push(rid); } catch(e){}
+    }
+    s.tasks.push(nt);
+  }
+  return s;
+}
+
+/* ================= Plan: base layer ================= */
+const svg = $('plan'), baseG = $('base'), overG = $('over'), panel = $('panel');
+function highlightId(){
+  if (!sel) return null;
+  if (sel.kind === 'asset') return sel.id;
+  if (sel.kind === 'task') return taskById(sel.id)?.assetId || null;
+  if (sel.kind === 'new') return draft?.assetId || null;
+  return null;
+}
+const multiD = polys => polys.map(pathD).join(' ');
+const promotedCls = id => state.assets[id]?.promoted ? ' isasset' : '';
+function renderBase(){
+  const L = model.levels[levelIdx], hi = highlightId();
+  let h = '';
+  L.rooms.map(r => els[r._id]).sort((a,b) => b.area - a.area).forEach(e => {
+    const zc = e.zone ? ' zone z-' + e.name.split(' ')[0].replace(/[^A-Za-z]/g,'') : '';
+    h += `<g class="room${zc}${hi===e.id?' selected':''}" data-id="${esc(e.id)}" tabindex="0" role="button" aria-label="${esc(e.name)}"><path fill-rule="evenodd" d="${multiD(e.polys)}"/></g>`;
+  });
+  L._back.forEach(p => { h += `<path class="backdrop" d="${pathD(p)}"/>`; });
+  L._walls.forEach(p => { h += `<path class="wall" d="${pathD(p)}"/>`; });
+  L._open.forEach(p => { h += `<path class="opening" d="${pathD(p)}"/>`; });
+  (L.elements || []).forEach(g => { const e = els[g.id];
+    h += `<g class="gel c-${esc(e.category)}${promotedCls(e.id)}${hi===e.id?' selected':''}" data-id="${esc(e.id)}" tabindex="0" role="button" aria-label="${esc(nameOf(e.id))}">
+      ${e.polys.map(p => `<path class="hitline" d="${pathD(p)}"/><path class="shape" d="${pathD(p)}"/>`).join('')}</g>`; });
+  (L.windows || []).forEach(d => { const e = els[d.id], [ax,ay] = e.at, [dx,dy] = e.dir, w = e.width;
+    const seg = `x1="${ax.toFixed(2)}" y1="${ay.toFixed(2)}" x2="${(ax+dx*w).toFixed(2)}" y2="${(ay+dy*w).toFixed(2)}"`;
+    h += `<g class="win${promotedCls(e.id)}${hi===e.id?' selected':''}" data-id="${esc(e.id)}" tabindex="0" role="button" aria-label="${esc(nameOf(e.id))}">
+      <circle class="hit" cx="${e.c[0].toFixed(2)}" cy="${e.c[1].toFixed(2)}" r="${Math.max(1.2, w*.6).toFixed(2)}"/>
+      <line class="glass" ${seg}/><line class="mull" ${seg}/></g>`; });
+  (L.doors || []).forEach(d => { const e = els[d.id], [ax,ay] = e.at, [dx,dy] = e.dir, w = e.width;
+    h += `<g class="el${promotedCls(e.id)}${hi===e.id?' selected':''}" data-id="${esc(e.id)}" tabindex="0" role="button" aria-label="${esc(nameOf(e.id))}">
+      <circle class="hit" cx="${e.c[0].toFixed(2)}" cy="${e.c[1].toFixed(2)}" r="${(w*.7).toFixed(2)}"/>
+      <line class="leaf" x1="${ax.toFixed(2)}" y1="${ay.toFixed(2)}" x2="${(ax+dx*w).toFixed(2)}" y2="${(ay+dy*w).toFixed(2)}"/></g>`; });
+  baseG.innerHTML = h;
+  if (dim === '3d') V3.paint();
+}
+
+/* ================= Plan: view, zoom, overlay ================= */
+function setVB(){ const v = views[levelIdx]; svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`); }
+let overlayQueued = false;
+function queueOverlay(){ if (!overlayQueued){ overlayQueued = true; requestAnimationFrame(renderOverlay); } if (dim === '3d') V3.pins(); }
+function applyView(){ setVB(); queueOverlay(); }
+function toSvg(cx, cy){ const p = svg.createSVGPoint(); p.x = cx; p.y = cy; const m = svg.getScreenCTM(); return m ? p.matrixTransform(m.inverse()) : {x:0, y:0}; }
+const ppu = () => svg.getScreenCTM()?.a || 1;
+function zoomAt(f, px, py){
+  const v = views[levelIdx];
+  const fit = fits[levelIdx], nw = clamp(v.w / f, 6, fit.w * 1.6); f = v.w / nw;
+  v.x = px - (px - v.x) / f; v.y = py - (py - v.y) / f; v.w = nw; v.h = nw * fit.h / fit.w;
+  applyView();
+}
+function zoomCenter(f){ const v = views[levelIdx]; zoomAt(f, v.x + v.w/2, v.y + v.h/2); }
+let anim;
+function animateTo(target){
+  const v = views[levelIdx], from = {...v}; cancelAnimationFrame(anim);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches){ Object.assign(v, target); applyView(); return; }
+  const t0 = performance.now(), dur = 260;
+  const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    ['x','y','w','h'].forEach(p => v[p] = from[p] + (target[p] - from[p]) * e); applyView();
+    if (k < 1) anim = requestAnimationFrame(step); };
+  anim = requestAnimationFrame(step);
+}
+function boxView(b, pad=1.8){
+  const fit = fits[levelIdx];
+  const bw = Math.max(b.x1-b.x0, 1), bh = Math.max(b.y1-b.y0, 1);
+  const w = clamp(Math.max(bw*pad, bh*pad*fit.w/fit.h, 10), 6, fit.w*1.6), h = w * fit.h / fit.w;
+  return {x:(b.x0+b.x1)/2 - w/2, y:(b.y0+b.y1)/2 - h/2, w, h};
+}
+function focusBox(b, zoomSmall){
+  const v = views[levelIdx];
+  const inside = b.x0 >= v.x && b.x1 <= v.x+v.w && b.y0 >= v.y && b.y1 <= v.y+v.h;
+  const tiny = (b.x1-b.x0) < v.w*0.15 && (b.y1-b.y0) < v.h*0.15;
+  if (!inside || (zoomSmall && tiny)) animateTo(boxView(b));
+}
+
+function renderOverlay(){
+  overlayQueued = false;
+  const m = svg.getScreenCTM(); if (!m || !model) return;
+  const s = m.a, k = 1 / s; let h = '';
+  // Room labels at a constant on-screen size
+  roomsOn(levelIdx).forEach(r => {
+    const sw = (r.bb.x1-r.bb.x0)*s, sh = (r.bb.y1-r.bb.y0)*s, fs = 12.5;
+    const [cx, cy] = r.c;
+    if (r.zone && r.name === 'House exterior'){ h += `<text class="rlabel small" x="${cx}" y="${cy}" font-size="${10.5*k}">House</text>`; return; }
+    if (r.name.length*fs*.57 < sw*.88 && sh > 22){
+      const two = sh > 50;
+      h += `<text class="rlabel" x="${cx}" y="${cy - (two?7*k:0)}" font-size="${fs*k}">${esc(r.name)}</text>`;
+      if (two && !r.zone) h += `<text class="rlabel small" x="${cx}" y="${cy + 8*k}" font-size="${10.5*k}">${Math.round(r.area)} sf</text>`;
+    } else if (sw > 20 && sh > 16){
+      h += `<text class="rlabel small" x="${cx}" y="${cy}" font-size="${10*k}">${esc(r.number)}</text>`;
+    }
+  });
+  // Task pins, clustered when they overlap on screen
+  const selId = sel?.kind === 'task' ? sel.id : null;
+  const vis = state.tasks.filter(t => t.level === levelIdx && (passes(t) || t.id === selId));
+  const clusters = [];
+  vis.forEach(t => {
+    if (t.id === selId){ clusters.push({items:[t], x:t.x, y:t.y, keep:true}); return; }
+    const c = clusters.find(c => !c.keep && Math.hypot((c.x - t.x)*s, (c.y - t.y)*s) < 24);
+    if (c){ c.items.push(t); c.x = (c.x*(c.items.length-1) + t.x)/c.items.length; c.y = (c.y*(c.items.length-1) + t.y)/c.items.length; }
+    else clusters.push({items:[t], x:t.x, y:t.y});
+  });
+  clusters.sort((a,b) => (a.keep?1:0) - (b.keep?1:0)).forEach(c => {
+    if (c.items.length === 1){
+      const t = c.items[0], ty = typeOf(t.typeId);
+      h += `<g class="pin${t.id===selId?' sel':''}${t.status==='done'?' done':''}" data-task="${t.id}" tabindex="0" role="button" aria-label="Task: ${esc(t.title)}" transform="translate(${t.x} ${t.y}) scale(${k})">
+        <circle class="halo" r="16"/><circle class="body" r="11" fill="${ty.color}"/><text>${esc(ty.name[0])}</text></g>`;
+    } else {
+      h += `<g class="cluster" data-cluster="${c.items.map(t=>t.id).join(',')}" role="button" aria-label="${c.items.length} tasks" transform="translate(${c.x} ${c.y}) scale(${k})">
+        <circle class="body" r="14"/><text>${c.items.length}</text></g>`;
+    }
+  });
+  if (sel?.kind === 'new' && draft && draft.level === levelIdx){
+    h += `<g class="pin draft" transform="translate(${draft.x} ${draft.y}) scale(${k})"><circle class="body" r="11"/><text>+</text></g>`;
+  }
+  overG.innerHTML = h;
+}
+
+function setLevel(li){ if (li !== levelIdx){ levelIdx = li; svg.style.aspectRatio = fits[li].w + ' / ' + fits[li].h; renderTabs(); renderBase(); setVB(); queueOverlay(); if (dim === '3d') V3.applyLevel(); } }
+function renderTabs(){
+  $('tabs').innerHTML = model.levels.map((L,i) => `<button type="button" role="tab" data-level="${i}" aria-selected="${i===levelIdx}">${esc(L.name)}</button>`).join('');
+}
+
+/* ================= Gestures ================= */
+const ptrs = new Map(); let gest = null;
+svg.addEventListener('pointerdown', e => {
+  if (e.button && e.button !== 0) return;
+  try { svg.setPointerCapture(e.pointerId); } catch(err){}
+  ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (ptrs.size === 1){
+    gest = {type:'tap', sx:e.clientX, sy:e.clientY, lx:e.clientX, ly:e.clientY, target:e.target,
+      pin:e.target.closest('[data-task]')?.dataset.task, cluster:e.target.closest('[data-cluster]')?.dataset.cluster};
+  } else if (ptrs.size === 2){
+    const [a,b] = [...ptrs.values()];
+    gest = {type:'pinch', d:Math.hypot(a.x-b.x, a.y-b.y), mx:(a.x+b.x)/2, my:(a.y+b.y)/2};
+  }
+});
+svg.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId) || !gest) return;
+  ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (gest.type === 'tap' && Math.hypot(e.clientX-gest.sx, e.clientY-gest.sy) > 6){
+    gest.type = (gest.pin && sel?.kind === 'task' && sel.id === gest.pin && !placing) ? 'drag' : 'pan';
+  }
+  const v = views[levelIdx];
+  if (gest.type === 'pan'){
+    const s = ppu(); v.x -= (e.clientX - gest.lx)/s; v.y -= (e.clientY - gest.ly)/s; gest.lx = e.clientX; gest.ly = e.clientY; applyView();
+  } else if (gest.type === 'drag'){
+    const t = taskById(gest.pin), p = toSvg(e.clientX, e.clientY); if (t){ t.x = p.x; t.y = p.y; queueOverlay(); }
+  } else if (gest.type === 'pinch' && ptrs.size >= 2){
+    const [a,b] = [...ptrs.values()], d = Math.hypot(a.x-b.x, a.y-b.y), mx = (a.x+b.x)/2, my = (a.y+b.y)/2, s = ppu();
+    v.x -= (mx - gest.mx)/s; v.y -= (my - gest.my)/s; setVB();
+    const p = toSvg(mx, my); zoomAt(d / gest.d, p.x, p.y);
+    gest.d = d; gest.mx = mx; gest.my = my;
+  }
+});
+function endPtr(e){
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if (!gest) return;
+  if (gest.type === 'tap' && e.type === 'pointerup') handleTap(gest);
+  if (gest.type === 'drag'){ const t = taskById(gest.pin); if (t) finishDrag(t); }
+  if (ptrs.size === 1 && gest.type === 'pinch'){ const [p] = [...ptrs.values()]; gest = {type:'pan', lx:p.x, ly:p.y}; }
+  else if (ptrs.size === 0) gest = null;
+}
+svg.addEventListener('pointerup', endPtr);
+svg.addEventListener('pointercancel', endPtr);
+svg.addEventListener('wheel', e => {
+  e.preventDefault(); const p = toSvg(e.clientX, e.clientY);
+  zoomAt(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0018)), p.x, p.y);
+}, {passive:false});
+svg.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const pin = e.target.closest('[data-task]'), g = e.target.closest('[data-id]');
+  if (pin){ e.preventDefault(); openTask(pin.dataset.task); }
+  else if (g){ e.preventDefault(); openAsset(g.dataset.id, {fromPlan:true}); }
+});
+window.addEventListener('resize', queueOverlay);
+
+function handleTap(g){
+  const p = toSvg(g.sx, g.sy);
+  if (placing){ startDraft({level:levelIdx, x:p.x, y:p.y, assetId:''}); return; }
+  if (g.cluster){
+    const ts = g.cluster.split(',').map(taskById).filter(Boolean);
+    const b = {x0:Math.min(...ts.map(t=>t.x)), x1:Math.max(...ts.map(t=>t.x)), y0:Math.min(...ts.map(t=>t.y)), y1:Math.max(...ts.map(t=>t.y))};
+    animateTo(boxView({x0:b.x0-1, x1:b.x1+1, y0:b.y0-1, y1:b.y1+1}, 3)); return;
+  }
+  if (g.pin){ openTask(g.pin, {fromPlan:true}); return; }
+  const a = g.target.closest && g.target.closest('[data-id]');
+  if (a) openAsset(a.dataset.id, {fromPlan:true});
+}
+function finishDrag(t){
+  t.roomId = roomAt(t.level, t.x, t.y);
+  save(); renderPanel();
+  toast(t.roomId ? 'Pin moved · ' + nameOf(t.roomId) : 'Pin moved');
+}
+
+/* ================= Navigation ================= */
+function go(next){
+  if (sel && sel.kind !== 'new' && !(next && sel.kind === next.kind && sel.id === next.id)) { back.push(sel); if (back.length > 25) back.shift(); }
+  sel = next; armed = null; linkOpen = null;
+  if (next?.kind !== 'new') draft = null;
+  settingsOpen = next?.kind === 'settings';
+  $('settings-btn').setAttribute('aria-pressed', settingsOpen);
+  renderBase(); queueOverlay(); renderPanel();
+}
+function goBack(){
+  armed = null; linkOpen = null; draft = null;
+  sel = back.pop() || null;
+  if (sel?.kind === 'task' && !taskById(sel.id)) sel = null;
+  settingsOpen = sel?.kind === 'settings'; $('settings-btn').setAttribute('aria-pressed', settingsOpen);
+  renderBase(); queueOverlay(); renderPanel();
+}
+function goHome(){ back = []; sel = null; draft = null; armed = null; settingsOpen = false; $('settings-btn').setAttribute('aria-pressed', false); renderBase(); queueOverlay(); renderPanel(); }
+function scrollToPanel(){ if (matchMedia('(max-width: 900px)').matches) panel.scrollIntoView({behavior:'smooth', block:'start'}); }
+function openTask(id, o={}){
+  const t = taskById(id); if (!t) return;
+  if (!o.keepLevel) setLevel(t.level);
+  go({kind:'task', id});
+  const r = t.roomId && els[t.roomId];
+  if (!o.keepLevel) focusBox(r ? r.bb : {x0:t.x-5, x1:t.x+5, y0:t.y-5, y1:t.y+5}, false);
+  if (dim === '3d' && !o.fromPlan) V3.focusTask(t);
+  if (!o.fromPlan) scrollToPanel();
+}
+function openAsset(id, o={}){
+  const e = els[id]; if (!e){ toast('That asset is no longer in the model.'); return; }
+  if (!o.keepLevel) setLevel(e.level);
+  assetTab = 'tasks'; go({kind:'asset', id});
+  if (!o.keepLevel) focusBox(e.bb, true);
+  if (dim === '3d' && !o.fromPlan) V3.focusId(id);
+  if (o.fromPlan) scrollToPanel();
+}
+function startDraft(d){
+  placing = false; syncPlacing();
+  d.roomId = roomAt(d.level, d.x, d.y);
+  draft = d; if (!d.keepLevel) setLevel(d.level); go({kind:'new'});
+  setTimeout(() => $('n-title')?.focus(), 30);
+}
+function syncPlacing(){ $('placebar').hidden = !placing; $('place-btn').setAttribute('aria-pressed', placing); svg.classList.toggle('placing', placing); $('stage3d').classList.toggle('placing', placing); }
+
+/* ================= Panel views ================= */
+const checkSVG = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const opt = (v, label, cur) => `<option value="${esc(v)}"${String(v)===String(cur)?' selected':''}>${esc(label)}</option>`;
+function sortTasks(list){ return list.slice().sort((a,b) => (a.status===b.status?0:a.status==='open'?-1:1) || (a.due||'9').localeCompare(b.due||'9') || priRank[a.priority]-priRank[b.priority]); }
+function backBtn(label){ return `<button type="button" class="backbtn" data-act="back">← ${esc(label || (back.length ? 'Back' : 'All tasks'))}</button>`; }
+
+function taskRow(t, ctxAsset){
+  const ty = typeOf(t.typeId), overdue = t.status==='open' && t.due && t.due < iso(0);
+  let loc = '';
+  if (t.assetId && t.assetId !== ctxAsset) loc = `<span class="loc">${esc(nameOf(t.assetId))}</span>`;
+  else if (!t.assetId) loc = `<span class="loc free">${t.roomId ? 'Pinned in ' + esc(nameOf(t.roomId)) : 'Pinned on plan'}</span>`;
+  const nc = t.comments.filter(c => !c.sys).length, nr = t.refs.length;
+  const extra = [nc ? nc + (nc>1?' comments':' comment') : '', nr ? nr + (nr>1?' refs':' ref') : ''].filter(Boolean).join(' · ');
+  return `<li class="task ${t.status==='done'?'done':''}" data-task="${t.id}">
+    <button type="button" class="check" data-act="toggle" aria-label="${t.status==='done'?'Reopen task':'Mark done'}">${checkSVG}</button>
+    <button type="button" class="tbody" data-act="opentask">
+      <span class="ttitle">${esc(t.title)}${t.example?'<span class="ex">example</span>':''}</span>
+      <span class="tmeta"><span class="tchip"><span class="dot" style="--c:${ty.color}"></span>${esc(ty.name)}</span>
+        <span class="pri ${t.priority}">${PRI[t.priority]}</span><span>${esc(t.assignee)}</span>
+        ${t.due ? `<span class="${overdue?'overdue':''}">${overdue?'Overdue · ':'Due '}${fmt(t.due)}</span>` : ''}${loc}
+        ${extra ? `<span>${extra}</span>` : ''}</span>
+    </button></li>`;
+}
+
+function listView(){
+  const seg = `<div class="seg" role="group" aria-label="List"><button type="button" data-act="mode" data-mode="tasks" aria-pressed="${listMode==='tasks'}">Tasks</button><button type="button" data-act="mode" data-mode="assets" aria-pressed="${listMode==='assets'}">Assets</button></div>`;
+  if (listMode === 'tasks'){
+    const list = sortTasks(state.tasks.filter(passes));
+    const label = fStatus === 'open' ? 'Open tasks' : fStatus === 'done' ? 'Done tasks' : 'All tasks';
+    const byLevel = model.levels.map((L,li) => ({L, li, items:list.filter(t => t.level === li)})).filter(g => g.items.length);
+    return `<div><div class="eyebrow">Whole house</div><h2>${label} <span class="n" style="font-size:1rem;color:var(--muted)">${list.length}</span></h2></div>${seg}
+      ${byLevel.length ? byLevel.map(g => `<div class="group"><h3>${esc(g.L.name)}</h3><ul class="tasks">${g.items.map(t => taskRow(t)).join('')}</ul></div>`).join('')
+        : '<p class="empty">No tasks match these filters. Use + Task to drop one on the plan, or tap a room.</p>'}
+      <p class="foot">Saved on this device for now. Shared sign-in comes with the Supabase step.</p>`;
+  }
+  const groups = model.levels.map((L,li) => {
+    const row = id => { const n = openCount(id); return `<li><button type="button" class="arow" data-act="gotoasset" data-asset="${id}"><span>${esc(nameOf(id))}<span class="kind">${esc(catOf(id))}</span></span><span class="count${n?'':' zero'}">${n}</span></button></li>`; };
+    return `<div class="group"><h3>${esc(L.name)}</h3><ul class="assets">${assetsOn(li).map(row).join('')}</ul></div>`;
+  }).join('');
+  const missing = Object.keys(state.assets).filter(id => state.assets[id].promoted && !els[id]);
+  const total = Object.values(els).filter(e => e.kind==='room').length + Object.keys(state.assets).filter(id => state.assets[id].promoted && els[id]).length;
+  return `<div><div class="eyebrow">Asset register</div><h2>${total} assets</h2><p class="meta">Rooms and outdoor areas come in automatically. Tap a door, window, fixture, appliance, gate, or the fence on the plan to make it an asset.</p></div>${seg}${groups}
+    ${missing.length ? `<p class="foot">${missing.length} asset(s) are no longer in the model. Their tasks are kept.</p>` : ''}`;
+}
+
+function refsSection(owner, ids){
+  const refs = ids.map(id => state.refs[id]).filter(Boolean);
+  const photos = refs.filter(r => r.kind === 'photo'), others = refs.filter(r => r.kind !== 'photo');
+  const del = r => `<button type="button" class="rdel${armed==='ref:'+r.id?' arm':''}" data-act="delref" data-owner="${owner}" data-ref="${r.id}" aria-label="Remove ${esc(r.name)}">${armed==='ref:'+r.id?'Remove':'×'}</button>`;
+  const icon = r => `<span class="ricon">${r.kind==='link' ? 'URL' : esc((r.name.split('.').pop() || 'FILE').slice(0,4).toUpperCase())}</span>`;
+  const sid = owner.replace(/[^a-z0-9]/gi,'');
+  return `<section class="sect"><h3>References <span class="n">${refs.length}</span></h3>
+    ${photos.length ? `<div class="photos">${photos.map(r => `<div class="ph"><button type="button" class="thumb" data-act="viewref" data-ref="${r.id}" aria-label="View photo"><img data-src-ref="${r.id}" alt=""></button>${del(r)}</div>`).join('')}</div>` : ''}
+    ${others.length ? `<ul class="reflist">${others.map(r => `<li>${icon(r)}<div class="rinfo">${r.kind==='link'
+        ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a><span>${esc(host(r.url))} · ${esc(r.by)}</span>`
+        : `<a data-src-ref="${r.id}" href="#" target="_blank" rel="noopener" data-act="openfile">${esc(r.name)}</a><span>${fmtSize(r.size)} · ${esc(r.by)} · ${new Date(r.added).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span>`}</div>${del(r)}</li>`).join('')}</ul>` : ''}
+    ${!refs.length ? '<p class="empty">Add photos, manuals, receipts, or links.</p>' : ''}
+    <div class="refadd">
+      <label class="chipbtn">+ Photo<input class="vh" type="file" accept="image/*" data-act="addfile" data-owner="${owner}" id="rp-${sid}"></label>
+      <label class="chipbtn">+ File<input class="vh" type="file" data-act="addfile" data-owner="${owner}" id="rf-${sid}"></label>
+      <button type="button" class="chipbtn" data-act="linkform" data-owner="${owner}">+ Link</button>
+    </div>
+    ${linkOpen === owner ? `<form class="linkform" id="linkform" data-owner="${owner}"><input id="l-url" type="text" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="https://…" required><input id="l-name" placeholder="Name (optional)" autocomplete="off"><button class="primary sm" type="submit">Add link</button></form>` : ''}
+  </section>`;
+}
+
+function taskView(t){
+  const ty = typeOf(t.typeId), room = t.roomId ? nameOf(t.roomId) : 'Outside rooms';
+  const assetOpts = assetsOn(t.level);
+  if (t.assetId && !assetOpts.includes(t.assetId)) assetOpts.unshift(t.assetId);
+  const comments = t.comments.map(c => c.sys
+    ? `<li class="sys">${esc(c.by)} ${esc(c.text)} · ${when(c.at)}</li>`
+    : `<li><div class="cby"><b>${esc(c.by)}</b> · ${when(c.at)}</div><p>${esc(c.text)}</p></li>`).join('');
+  return `${backBtn()}
+    <div><div class="eyebrow"><span class="dot" style="--c:${ty.color}"></span>${esc(ty.name)} · ${esc(room)} · ${esc(levelName(t.level))}</div>
+      <label class="vh" for="t-title">Task title</label><input class="titleinput" id="t-title" data-tf="title" value="${esc(t.title)}" autocomplete="off">
+      ${t.example ? '<p class="hint">This is an example task. Edit or delete it.</p>' : ''}</div>
+    <div class="grid2">
+      <label class="f">Type<select id="t-type" data-tf="typeId">${state.types.map(x => opt(x.id, x.name, t.typeId)).join('')}</select></label>
+      <label class="f">Status<select id="t-status" data-tf="status">${opt('open','Open',t.status)}${opt('done','Done',t.status)}</select></label>
+      <label class="f">Who<select id="t-who" data-tf="assignee">${assigneeList().map(p => opt(p,p,t.assignee)).join('')}</select></label>
+      <label class="f">Due<input type="date" id="t-due" data-tf="due" value="${esc(t.due||'')}"></label>
+      <label class="f">Priority<select id="t-pri" data-tf="priority">${opt('high','High',t.priority)}${opt('med','Medium',t.priority)}${opt('low','Low',t.priority)}</select></label>
+      <label class="f">Asset<select id="t-asset" data-tf="assetId">${opt('','No asset (location only)',t.assetId||'')}${assetOpts.map(id => opt(id, nameOf(id), t.assetId||'')).join('')}</select></label>
+    </div>
+    <p class="hint">Drag this task's pin on the plan to mark the exact spot.${t.assetId ? ` <button type="button" class="textbtn accent" data-act="pin-to-asset">Move pin to ${esc(nameOf(t.assetId))}</button>` : ''}${t.assetId ? ` <button type="button" class="textbtn accent" data-act="gotoasset" data-asset="${t.assetId}">Open asset</button>` : ''}</p>
+    ${refsSection('task:'+t.id, t.refs)}
+    <section class="sect"><h3>Comments <span class="n">${t.comments.filter(c=>!c.sys).length}</span></h3>
+      ${comments ? `<ul class="comments">${comments}</ul>` : '<p class="empty">No comments yet.</p>'}
+      <form class="cform" id="cform"><label class="vh" for="c-text">Comment</label><textarea id="c-text" rows="2" placeholder="Add a note as ${esc(state.me)}"></textarea><button class="primary sm" type="submit">Post</button></form>
+    </section>
+    <button type="button" class="textbtn danger" data-act="deltask">${armed==='deltask' ? 'Tap again to delete this task' : 'Delete task'}</button>`;
+}
+
+function assetView(id){
+  const e = els[id], room = isRoom(id), a = state.assets[id], promoted = room || a?.promoted;
+  const kindLabel = room ? (e.zone ? 'Outdoor area' : 'Room') : promoted ? 'Asset · ' + catOf(id) : 'Model element';
+  const facts = room
+    ? (e.zone ? `<dl class="facts"><dt>Area</dt><dd>${Math.round(e.area).toLocaleString()} sq ft</dd><dt>Source</dt><dd>Site model</dd></dl>`
+              : `<dl class="facts"><dt>Area</dt><dd>${Math.round(e.area)} sq ft</dd><dt>Room no.</dt><dd>${esc(e.number)}</dd><dt>ID</dt><dd>${esc(e.id)}</dd></dl>`)
+    : `<dl class="facts"><dt>Revit ID</dt><dd>${esc(e.revitId)}</dd><dt>Type</dt><dd>${esc(e.type)}</dd><dt>Revit category</dt><dd>${esc(e.category)}</dd></dl>`;
+  const head = `${backBtn()}<div><div class="eyebrow">${esc(kindLabel)} · ${esc(levelName(e.level))}</div><h2>${esc(nameOf(id))}</h2></div>`;
+  if (!promoted){
+    return `${head}${facts}<form class="promote" id="promoteForm">
+      <p>This ${esc((e.category||'element').toLowerCase())} comes from the model. Make it an asset to track tasks, details, and references on it.</p>
+      <label class="f full">Asset name<input id="as-name" value="${esc(e.name)}" autocomplete="off"></label>
+      <label class="f full">Category<select id="as-cat">${Object.keys(state.catFields).filter(c => c !== 'Room').map(c => opt(c, c, elCat(e))).join('')}</select></label>
+      <button class="primary" type="submit">Make asset</button></form>`;
+  }
+  const tasks = sortTasks(tasksForAsset(id)), refsN = A(id).refs.length;
+  const seg = `<div class="seg" role="group" aria-label="Asset sections">
+    <button type="button" data-act="atab" data-tab="tasks" aria-pressed="${assetTab==='tasks'}">Tasks ${tasks.filter(t=>t.status==='open').length}</button>
+    <button type="button" data-act="atab" data-tab="details" aria-pressed="${assetTab==='details'}">Details</button>
+    <button type="button" data-act="atab" data-tab="refs" aria-pressed="${assetTab==='refs'}">References ${refsN}</button></div>`;
+  let body = '';
+  if (assetTab === 'tasks'){
+    body = `<button type="button" class="primary" data-act="newtask-asset">+ Add task${room ? ' in this room' : ' to this asset'}</button>
+      ${tasks.length ? `<ul class="tasks">${tasks.map(t => taskRow(t, id)).join('')}</ul>` : '<p class="empty">No tasks yet.</p>'}
+      ${room ? '<p class="hint">Shows tasks attached to this room and anything pinned inside it.</p>' : ''}`;
+  } else if (assetTab === 'details'){
+    const cat = catOf(id), defs = state.catFields[cat] || [], vals = A(id).fields;
+    body = `${facts}
+      <div class="grid2">
+        ${!room ? `<label class="f full">Name<input id="a-name" data-aname="1" value="${esc(nameOf(id))}" autocomplete="off"></label>
+          <label class="f full">Category<select id="a-cat" data-acat="1">${Object.keys(state.catFields).filter(c => c !== 'Room').map(c => opt(c, c, cat)).join('')}</select></label>` : ''}
+        ${defs.map((f,i) => `<label class="f${f.type==='date'?'':' full'}">${esc(f.name)}<input id="af-${i}" type="${f.type==='date'?'date':'text'}" data-af="${esc(f.name)}" value="${esc(vals[f.name]||'')}" autocomplete="off"></label>`).join('')}
+        <label class="f full">Notes<textarea id="af-notes" data-af="Notes" rows="3">${esc(vals.Notes||'')}</textarea></label>
+      </div>
+      <form class="fieldadd" id="fieldform"><label class="vh" for="nf-name">New field name</label><input id="nf-name" placeholder="New field, e.g. Filter size" required autocomplete="off">
+        <label class="vh" for="nf-type">Field type</label><select id="nf-type"><option value="text">Text</option><option value="date">Date</option></select><button class="ghost" type="submit">Add</button></form>
+      <p class="hint">New fields are added to every ${esc(cat)}${cat==='Room'?'':' asset'}.</p>`;
+  } else {
+    body = refsSection('asset:'+id, A(id).refs);
+  }
+  return `${head}${seg}${body}${!room ? `<button type="button" class="textbtn" data-act="unpromote">${armed==='unpromote' ? 'Tap again to remove from assets' : 'Remove from assets'}</button>` : ''}`;
+}
+
+function newView(){
+  const d = draft, room = d.roomId ? nameOf(d.roomId) : 'Outside rooms';
+  const assetOpts = assetsOn(d.level);
+  const defType = fType !== 'all' ? fType : state.types[0]?.id;
+  return `${backBtn('Cancel')}
+    <div><div class="eyebrow">New task · ${esc(room)} · ${esc(levelName(d.level))}</div><h2>New task</h2></div>
+    <form class="add" id="newform">
+      <label class="f full">Title<input id="n-title" required placeholder="What needs doing?" autocomplete="off"></label>
+      <label class="f">Type<select id="n-type">${state.types.map(x => opt(x.id, x.name, defType)).join('')}</select></label>
+      <label class="f">Who<select id="n-who">${assigneeList().map(p => opt(p,p,state.me)).join('')}</select></label>
+      <label class="f">Due<input id="n-due" type="date"></label>
+      <label class="f">Priority<select id="n-pri">${opt('high','High','med')}${opt('med','Medium','med')}${opt('low','Low','med')}</select></label>
+      <label class="f full">Asset<select id="n-asset">${opt('','No asset (location only)',d.assetId)}${assetOpts.map(id => opt(id, nameOf(id), d.assetId)).join('')}</select></label>
+      <button class="primary" type="submit">Add task</button>
+    </form>
+    <p class="hint">The dashed pin shows where it goes. You can drag it after saving.</p>`;
+}
+
+function settingsView(){
+  const used = id => state.tasks.filter(t => t.typeId === id).length;
+  return `${backBtn('Done')}<div><div class="eyebrow">Settings</div><h2>Household setup</h2></div>
+    <section class="sect"><h3>Task types</h3>
+      <ul class="setlist">${state.types.map((t,i) => `<li>
+        <label class="vh" for="tc-${i}">Color for ${esc(t.name)}</label><input type="color" id="tc-${i}" data-tcolor="${i}" value="${esc(t.color)}">
+        <label class="vh" for="tn-${i}">Name</label><input id="tn-${i}" data-tname="${i}" value="${esc(t.name)}" autocomplete="off">
+        ${used(t.id) ? `<span class="used">${used(t.id)} tasks</span>` : `<button type="button" class="rdel" data-act="deltype" data-i="${i}" aria-label="Remove ${esc(t.name)}">×</button>`}</li>`).join('')}</ul>
+      <form class="fieldadd" id="typeform"><label class="vh" for="nt-name">New type</label><input id="nt-name" placeholder="New type, e.g. Seasonal" required autocomplete="off"><label class="vh" for="nt-color">Color</label><input type="color" id="nt-color" value="#5B6B8C"><button class="ghost" type="submit">Add</button></form>
+      <p class="hint">Types with tasks can be renamed or recolored but not removed.</p>
+    </section>
+    <section class="sect"><h3>People</h3>
+      <ul class="setlist">${state.people.map((p,i) => `<li><label class="vh" for="pn-${i}">Name</label><input id="pn-${i}" data-pname="${i}" value="${esc(p)}" autocomplete="off">
+        ${state.people.length > 1 ? `<button type="button" class="rdel" data-act="delperson" data-i="${i}" aria-label="Remove ${esc(p)}">×</button>` : ''}</li>`).join('')}</ul>
+      <form class="fieldadd" id="personform" style="grid-template-columns:minmax(0,1fr) auto"><label class="vh" for="np-name">New person</label><input id="np-name" placeholder="Add a person" required autocomplete="off"><button class="ghost" type="submit">Add</button></form>
+    </section>
+    <section class="sect"><h3>This device</h3>
+      <p class="hint">Tasks, references, and asset details are stored in this browser until sign-in is added.</p>
+      <button type="button" class="textbtn danger" data-act="cleardata">${armed==='cleardata' ? 'Tap again to erase everything on this device' : 'Erase all data and restore the examples'}</button>
+    </section>`;
+}
+
+function renderPanel(){
+  let h;
+  if (!sel) h = listView();
+  else if (sel.kind === 'task'){ const t = taskById(sel.id); h = t ? taskView(t) : listView(); }
+  else if (sel.kind === 'asset') h = assetView(sel.id);
+  else if (sel.kind === 'new' && draft) h = newView();
+  else if (sel.kind === 'settings') h = settingsView();
+  else h = listView();
+  panel.innerHTML = h; hydrate(panel);
+}
+
+function renderFilters(){
+  $('filterbar').innerHTML = `<div class="chips" role="group" aria-label="Task type">
+      <button type="button" class="chip" data-ft="all" aria-pressed="${fType==='all'}">All types</button>
+      ${state.types.map(t => `<button type="button" class="chip" data-ft="${t.id}" aria-pressed="${fType===t.id}"><span class="dot" style="--c:${t.color}"></span>${esc(t.name)}</button>`).join('')}</div>
+    <div class="fright"><label class="vh" for="f-who">Person</label><select id="f-who">${opt('All','Everyone',fWho)}${assigneeList().map(p => opt(p,p,fWho)).join('')}</select>
+      <div class="seg" role="group" aria-label="Status">${[['open','Open'],['done','Done'],['all','All']].map(([v,l]) => `<button type="button" data-fs="${v}" aria-pressed="${fStatus===v}">${l}</button>`).join('')}</div></div>`;
+  $('me-select').innerHTML = state.people.map(p => opt(p,p,state.me)).join('');
+}
+function renderSub(){
+  const rooms = Object.values(els).filter(e => e.kind==='room' && !e.zone).length, open = state.tasks.filter(t => t.status==='open').length;
+  $('subline').textContent = `${rooms} rooms across ${model.levels.filter(l => l.kind !== 'site').length} levels, plus the lot · ${open} open tasks`;
+}
+function renderAll(){ renderFilters(); renderSub(); renderTabs(); renderBase(); setVB(); queueOverlay(); renderPanel(); }
+
+/* ================= References ================= */
+function ownerRefs(owner){
+  const [kind, id] = [owner.slice(0, owner.indexOf(':')), owner.slice(owner.indexOf(':')+1)];
+  if (kind === 'task') return taskById(id)?.refs; return A(id).refs;
+}
+function shrinkToBlob(file, max=1600){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth*s); c.height = Math.round(img.naturalHeight*s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); c.toBlob(b => b ? res(b) : rej(new Error('encode')), 'image/jpeg', .82); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('decode')); };
+    img.src = url;
+  });
+}
+async function addFile(owner, file){
+  const list = ownerRefs(owner); if (!list) return;
+  const isImg = /^image\//.test(file.type);
+  if (!isImg && file.size > MAX_FILE){ toast('That file is over 25 MB. Add it as a link instead.'); return; }
+  let blob = file;
+  if (isImg){ try { blob = await shrinkToBlob(file); } catch(e){ if (file.size > MAX_FILE){ toast('That photo could not be read.'); return; } } }
+  const id = uid();
+  if (!(await dbPut('files', id, blob))){ toast('Could not store that file on this device.'); return; }
+  state.refs[id] = {id, kind: isImg ? 'photo' : 'file', name: file.name || (isImg ? 'Photo' : 'File'), mime: blob.type, size: blob.size, added: Date.now(), by: state.me};
+  list.push(id);
+  if (owner.startsWith('task:')){ const t = taskById(owner.slice(5)); logTo(t, isImg ? 'added a photo' : 'added ' + state.refs[id].name); t.example = false; }
+  save(); renderPanel(); toast(isImg ? 'Photo added' : 'File added');
+}
+async function delRef(owner, rid){
+  const list = ownerRefs(owner); if (!list) return;
+  const i = list.indexOf(rid); if (i >= 0) list.splice(i, 1);
+  if (state.refs[rid]?.kind !== 'link') await dbDel('files', rid);
+  if (urlCache.has(rid)){ URL.revokeObjectURL(urlCache.get(rid)); urlCache.delete(rid); }
+  delete state.refs[rid]; armed = null; save(); renderPanel(); toast('Reference removed');
+}
+
+/* ================= Events ================= */
+$('tabs').addEventListener('click', e => { const b = e.target.closest('[data-level]'); if (b) setLevel(+b.dataset.level); });
+$('place-btn').addEventListener('click', () => { placing = !placing; syncPlacing(); if (placing) toast('Tap the plan where the task goes'); });
+$('place-cancel').addEventListener('click', () => { placing = false; syncPlacing(); });
+$('zin').addEventListener('click', () => dim === '3d' ? V3.zoom(1.4) : zoomCenter(1.5));
+$('zout').addEventListener('click', () => dim === '3d' ? V3.zoom(1/1.4) : zoomCenter(1/1.5));
+$('zfit').addEventListener('click', () => dim === '3d' ? V3.fit() : animateTo({...fits[levelIdx]}));
+$('settings-btn').addEventListener('click', () => { if (settingsOpen) goBack(); else go({kind:'settings'}); });
+$('me-select').addEventListener('change', e => { state.me = e.target.value; save(); renderPanel(); toast('You are ' + state.me); });
+$('filterbar').addEventListener('click', e => {
+  const t = e.target.closest('[data-ft]'), s = e.target.closest('[data-fs]');
+  if (t){ fType = t.dataset.ft; } else if (s){ fStatus = s.dataset.fs; } else return;
+  renderFilters(); queueOverlay(); if (!sel) renderPanel();
+});
+$('filterbar').addEventListener('change', e => { if (e.target.id === 'f-who'){ fWho = e.target.value; queueOverlay(); if (!sel) renderPanel(); } });
+
+panel.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'INPUT') return;
+  const act = el.dataset.act, li = el.closest('[data-task]'), lt = li && taskById(li.dataset.task);
+  const cur = sel?.kind === 'task' ? taskById(sel.id) : null;
+  switch (act){
+    case 'back': goBack(); break;
+    case 'mode': listMode = el.dataset.mode; renderPanel(); break;
+    case 'atab': assetTab = el.dataset.tab; armed = null; renderPanel(); break;
+    case 'opentask': if (lt) openTask(lt.id); break;
+    case 'gotoasset': openAsset(el.dataset.asset); break;
+    case 'toggle': if (lt){ lt.status = lt.status === 'open' ? 'done' : 'open'; logTo(lt, lt.status === 'done' ? 'marked this done' : 'reopened this'); save(); renderSub(); renderPanel(); queueOverlay(); toast(lt.status === 'done' ? 'Marked done' : 'Reopened'); } break;
+    case 'newtask-asset': { const a = els[sel.id], n = tasksForAsset(sel.id).length, ang = n * 2.4, r = a.kind === 'room' ? 1.6 + (n % 3) : 0.8;
+      startDraft({level:a.level, x:a.c[0] + Math.cos(ang)*r, y:a.c[1] + Math.sin(ang)*r, assetId:sel.id}); break; }
+    case 'pin-to-asset': if (cur && els[cur.assetId]){ const a = els[cur.assetId]; cur.x = a.c[0]; cur.y = a.c[1]; cur.z = null; cur.level = a.level; cur.roomId = isRoom(a.id) ? a.id : roomAt(a.level, a.c[0], a.c[1]); setLevel(a.level); save(); queueOverlay(); renderPanel(); toast('Pin moved to ' + nameOf(a.id)); } break;
+    case 'deltask': if (armed === 'deltask' && cur){ cur.refs.forEach(rid => { if (state.refs[rid]?.kind !== 'link') dbDel('files', rid); delete state.refs[rid]; }); state.tasks = state.tasks.filter(t => t !== cur); save(); renderSub(); goBack(); toast('Task deleted'); } else { armed = 'deltask'; renderPanel(); } break;
+    case 'unpromote': if (armed === 'unpromote'){ state.assets[sel.id].promoted = false; armed = null; save(); renderBase(); renderPanel(); toast('Removed from assets. Its tasks and details are kept.'); } else { armed = 'unpromote'; renderPanel(); } break;
+    case 'viewref': refURL(el.dataset.ref).then(u => { if (u){ $('lbimg').src = u; $('lightbox').hidden = false; } }); break;
+    case 'openfile': if (el.getAttribute('href') === '#'){ e.preventDefault(); toast('Still loading that file. Try again.'); } break;
+    case 'delref': if (armed === 'ref:' + el.dataset.ref) delRef(el.dataset.owner, el.dataset.ref); else { armed = 'ref:' + el.dataset.ref; renderPanel(); } break;
+    case 'linkform': linkOpen = linkOpen === el.dataset.owner ? null : el.dataset.owner; renderPanel(); if (linkOpen) $('l-url')?.focus(); break;
+    case 'deltype': state.types.splice(+el.dataset.i, 1); if (!state.types.find(t => t.id === fType)) fType = 'all'; save(); renderFilters(); renderPanel(); queueOverlay(); break;
+    case 'delperson': state.people.splice(+el.dataset.i, 1); if (!state.people.includes(state.me)) state.me = state.people[0]; save(); renderFilters(); renderPanel(); break;
+    case 'cleardata': if (armed === 'cleardata'){ (async () => { await dbClear('files'); urlCache.forEach(u => URL.revokeObjectURL(u)); urlCache.clear(); state = seed(); await dbPut('kv','state',state); fType='all'; fWho='All'; fStatus='open'; goHome(); renderAll(); toast('Erased. Examples restored.'); })(); } else { armed = 'cleardata'; renderPanel(); } break;
+  }
+});
+
+panel.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.act === 'addfile'){ const f = el.files?.[0]; if (f) addFile(el.dataset.owner, f); return; }
+  const t = sel?.kind === 'task' ? taskById(sel.id) : null;
+  if (t && el.dataset.tf){
+    const k = el.dataset.tf, v = el.value, before = t[k];
+    if (k === 'title'){ if (!v.trim()){ el.value = t.title; return; } t.title = v.trim(); }
+    else if (k === 'assetId'){ t.assetId = v || null; logTo(t, v ? 'attached this to ' + nameOf(v) : 'detached this from ' + nameOf(before)); }
+    else { t[k] = v; if (k === 'status') logTo(t, v === 'done' ? 'marked this done' : 'reopened this'); if (k === 'assignee') logTo(t, 'assigned this to ' + v); }
+    t.example = false; save(); renderSub(); renderBase(); queueOverlay();
+    if (k !== 'title') renderPanel();
+    return;
+  }
+  if (sel?.kind === 'asset'){
+    const a = A(sel.id);
+    if (el.dataset.af !== undefined){ a.fields[el.dataset.af] = el.value; save(); toast('Saved'); return; }
+    if (el.dataset.aname){ a.name = el.value.trim() || els[sel.id].name; save(); renderBase(); renderPanel(); return; }
+    if (el.dataset.acat){ a.category = el.value; save(); renderPanel(); return; }
+  }
+  if (el.dataset.tcolor !== undefined){ state.types[+el.dataset.tcolor].color = el.value; save(); renderFilters(); queueOverlay(); return; }
+  if (el.dataset.tname !== undefined){ const v = el.value.trim(); if (v){ state.types[+el.dataset.tname].name = v; save(); renderFilters(); queueOverlay(); } return; }
+  if (el.dataset.pname !== undefined){
+    const i = +el.dataset.pname, old = state.people[i], v = el.value.trim(); if (!v || state.people.includes(v)){ el.value = old; return; }
+    state.people[i] = v; state.tasks.forEach(t => { if (t.assignee === old) t.assignee = v; }); if (state.me === old) state.me = v; if (fWho === old) fWho = v;
+    save(); renderFilters(); return;
+  }
+});
+
+panel.addEventListener('submit', e => {
+  e.preventDefault(); const f = e.target;
+  if (f.id === 'newform'){
+    const title = $('n-title').value.trim(); if (!title) return;
+    const t = {id:uid(), title, typeId:$('n-type').value, assetId:$('n-asset').value || null, level:draft.level, x:draft.x, y:draft.y, z:(draft.z != null ? draft.z : null), roomId:draft.roomId,
+      status:'open', assignee:$('n-who').value, due:$('n-due').value, priority:$('n-pri').value, created:Date.now(), by:state.me, refs:[], comments:[]};
+    logTo(t, 'created this'); state.tasks.push(t); draft = null; save(); renderSub();
+    sel = null; go({kind:'task', id:t.id}); toast('Task added'); return;
+  }
+  if (f.id === 'promoteForm'){
+    const a = A(sel.id); a.promoted = true; a.name = $('as-name').value.trim() || els[sel.id].name; a.category = $('as-cat').value;
+    save(); renderBase(); assetTab = 'details'; renderPanel(); toast('Added to assets'); return;
+  }
+  if (f.id === 'cform'){
+    const t = taskById(sel.id), text = $('c-text').value.trim(); if (!t || !text) return;
+    t.comments.push({id:uid(), by:state.me, at:Date.now(), text}); t.example = false; save(); renderPanel(); return;
+  }
+  if (f.id === 'linkform'){
+    let url = $('l-url').value.trim(); if (!url) return; if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    const id = uid(), owner = f.dataset.owner;
+    state.refs[id] = {id, kind:'link', name:$('l-name').value.trim() || host(url), url, added:Date.now(), by:state.me};
+    ownerRefs(owner).push(id); if (owner.startsWith('task:')) logTo(taskById(owner.slice(5)), 'added a link');
+    linkOpen = null; save(); renderPanel(); toast('Link added'); return;
+  }
+  if (f.id === 'fieldform'){
+    const name = $('nf-name').value.trim(), cat = catOf(sel.id); if (!name) return;
+    const defs = state.catFields[cat] || (state.catFields[cat] = []);
+    if (defs.some(d => d.name.toLowerCase() === name.toLowerCase()) || name.toLowerCase() === 'notes'){ toast('That field already exists.'); return; }
+    defs.push({name, type:$('nf-type').value}); save(); renderPanel(); toast('Field added to every ' + cat); return;
+  }
+  if (f.id === 'typeform'){
+    const name = $('nt-name').value.trim(); if (!name) return;
+    state.types.push({id:uid(), name, color:$('nt-color').value}); save(); renderFilters(); renderPanel(); return;
+  }
+  if (f.id === 'personform'){
+    const name = $('np-name').value.trim(); if (!name || state.people.includes(name)) return;
+    state.people.push(name); save(); renderFilters(); renderPanel(); return;
+  }
+});
+const lb = $('lightbox');
+lb.addEventListener('click', e => { if (e.target.id !== 'lbimg') lb.hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape'){ lb.hidden = true; if (placing){ placing = false; syncPlacing(); } } });
+
+/* ================= 3D view ================= */
+// Loaded the first time someone switches to 3D. Shares selection, tasks and
+// panels with the 2D plan. Coordinates: three (x, y, z) = (IFC x, IFC z, -IFC y),
+// and since the plan already stores y flipped, a plan point (x, y) sits at three (x, h, y).
+let dim = '2d';
+const V3 = (() => {
+  const THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+  const stage = $('stage3d'), canvas = $('c3d'), msg = $('msg3d');
+  let T, renderer, scene, camera, cutPlane, ray, edgeMat, ready = false, loading = null, pending = false;
+  let layers = [], parts = new Map(), boxes = new Map(), rooms = [], pinGroup, houseBox;
+  let cutH = 999, lastPaint = new Map(), showEdges = true;
+  const orbit = {target:null, r:120, theta:-0.75, phi:1.0};
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  try { showEdges = localStorage.getItem('ebTwin.edges') !== '0'; } catch(e){}
+
+  function loadScript(){
+    if (window.THREE) return Promise.resolve();
+    return new Promise((res, rej) => { const s = document.createElement('script'); s.src = THREE_URL; s.onload = res; s.onerror = () => rej(new Error('3D library did not load')); document.head.appendChild(s); });
+  }
+  function open(){
+    if (!loading){
+      msg.hidden = false; msg.textContent = 'Loading the 3D model…';
+      loading = loadScript().then(() => fetch('mesh.json')).then(r => { if (!r.ok) throw new Error('mesh.json: HTTP ' + r.status); return r.json(); })
+        .then(build).then(() => { msg.hidden = true; ready = true; applyLevel(true); paint(); pins(); resize(); })
+        .catch(err => { msg.hidden = false; msg.textContent = 'Could not load the 3D view (' + err.message + '). The 2D plan still works.'; loading = null; });
+    } else if (ready){ resize(); applyLevel(); paint(); pins(); }
+  }
+
+  /* ---------- build ---------- */
+  function build(m){
+    T = window.THREE;
+    renderer = new T.WebGLRenderer({canvas, antialias:true, alpha:true});
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    scene = new T.Scene(); camera = new T.PerspectiveCamera(40, 1, 0.5, 2000); ray = new T.Raycaster();
+    scene.add(new T.HemisphereLight(0xffffff, 0x8a9a8f, 0.75));
+    const sun = new T.DirectionalLight(0xffffff, 0.65); sun.position.set(-60, 120, 80); scene.add(sun);
+    const fill = new T.DirectionalLight(0xffffff, 0.2); fill.position.set(80, 40, -60); scene.add(fill);
+    cutPlane = new T.Plane(new T.Vector3(0, -1, 0), 999); renderer.clippingPlanes = [cutPlane];
+    edgeMat = new T.LineBasicMaterial({color: css('--edge3d') || '#2B3832', transparent:true, opacity:0.28});
+    const EDGES = new Set(['Walls', 'Roofs', 'Fence', 'Floors', 'Paving', 'Stairs', 'Equipment']);
+    m.layers.forEach(L => {
+      const src = L.positions, n = src.length, pos = new Float32Array(n), col = new Float32Array(n);
+      for (let i = 0; i < n; i += 3){ pos[i] = src[i]; pos[i+1] = src[i+2]; pos[i+2] = -src[i+1]; }
+      const base = new T.Color(L.color);
+      for (let i = 0; i < n; i += 3){ col[i] = base.r; col[i+1] = base.g; col[i+2] = base.b; }
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('color', new T.BufferAttribute(col, 3));
+      geo.computeVertexNormals();
+      const mat = new T.MeshLambertMaterial({vertexColors:true, side:T.DoubleSide, transparent:L.opacity < 1, opacity:L.opacity,
+        polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1});
+      const mesh = new T.Mesh(geo, mat); mesh.visible = L.visible; scene.add(mesh);
+      let edges = null;
+      if (EDGES.has(L.name)){ edges = new T.LineSegments(new T.EdgesGeometry(geo, 28), edgeMat); edges.visible = L.visible; scene.add(edges); }
+      const lay = {name:L.name, mesh, edges, base, parts:L.parts || [], col, defaultVisible:L.visible};
+      mesh.userData.layer = lay; layers.push(lay);
+      lay.parts.forEach(([id, start, count]) => {
+        (parts.get(id) || parts.set(id, []).get(id)).push({lay, start, count});
+        const b = boxes.get(id) || new T.Box3();
+        for (let i = start*9; i < (start+count)*9; i += 3) b.expandByPoint(new T.Vector3(pos[i], pos[i+1], pos[i+2]));
+        boxes.set(id, b);
+      });
+    });
+    // Rooms: invisible floor patches that can be tapped and light up when selected
+    model.levels.forEach((L, li) => {
+      if (L.kind === 'site') return;
+      L.rooms.forEach(r => {
+        const e = els[r._id], h = (r.elevation != null ? r.elevation : L.elevation) + 0.06;
+        const pos = [];
+        e.polys.forEach(p => {
+          const pts = p.map(q => new T.Vector2(q[0], q[1]));
+          T.ShapeUtils.triangulateShape(pts, []).forEach(tri => tri.forEach(i => pos.push(pts[i].x, h, pts[i].y)));
+        });
+        const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+        const mat = new T.MeshBasicMaterial({color: css('--accent') || '#D9602A', transparent:true, opacity:0, depthWrite:false, side:T.DoubleSide});
+        const mesh = new T.Mesh(geo, mat); mesh.userData.roomId = e.id; mesh.renderOrder = 2; scene.add(mesh); rooms.push(mesh);
+        geo.computeBoundingBox(); boxes.set(e.id, geo.boundingBox.clone().expandByPoint(new T.Vector3(e.c[0], h + 7, e.c[1])));
+      });
+    });
+    pinGroup = new T.Group(); scene.add(pinGroup);
+    houseBox = new T.Box3();
+    layers.filter(l => l.name === 'Walls' || l.name === 'Roofs').forEach(l => houseBox.expandByObject(l.mesh));
+    orbit.target = houseBox.getCenter(new T.Vector3()); orbit.r = houseBox.getSize(new T.Vector3()).length() * 1.25;
+    edgeMat.visible = showEdges; $('edges3d').setAttribute('aria-pressed', showEdges);
+    new ResizeObserver(resize).observe(stage);
+    bindGestures();
+  }
+
+  /* ---------- camera ---------- */
+  function place(){
+    const {target:t, r, theta, phi} = orbit;
+    camera.position.set(t.x + r*Math.sin(phi)*Math.sin(theta), t.y + r*Math.cos(phi), t.z + r*Math.sin(phi)*Math.cos(theta));
+    camera.lookAt(t); camera.updateMatrixWorld(); request();
+  }
+  let anim = 0;
+  function flyTo(target, r){
+    const t0 = performance.now(), from = orbit.target.clone(), r0 = orbit.r;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches){ orbit.target.copy(target); orbit.r = r; place(); return; }
+    cancelAnimationFrame(anim);
+    const step = now => { const k = Math.min(1, (now - t0) / 320), e = 1 - Math.pow(1 - k, 3);
+      orbit.target.lerpVectors(from, target, e); orbit.r = r0 + (r - r0) * e; place(); if (k < 1) anim = requestAnimationFrame(step); };
+    anim = requestAnimationFrame(step);
+  }
+  function fit(){
+    if (!ready) return;
+    const L = model.levels[levelIdx], c = houseBox.getCenter(new T.Vector3());
+    if (L.kind === 'site'){
+      const all = new T.Box3(); layers.forEach(l => { if (l.mesh.visible) all.expandByObject(l.mesh); });
+      flyTo(all.getCenter(new T.Vector3()), all.getSize(new T.Vector3()).length() * 0.95);
+    } else { c.y = L.elevation + 2; flyTo(c, houseBox.getSize(new T.Vector3()).length() * 1.15); }
+    orbit.theta = -0.75; orbit.phi = 1.0;
+  }
+  function zoom(f){ if (ready){ orbit.r = Math.min(900, Math.max(6, orbit.r / f)); place(); } }
+  function focusId(id){
+    if (!ready) return; const b = boxes.get(id); if (!b) return;
+    const c = b.getCenter(new T.Vector3()), s = b.getSize(new T.Vector3()).length();
+    flyTo(c, Math.max(18, Math.min(orbit.r, s * 2.6)));
+  }
+  function focusTask(t){ if (ready) flyTo(new T.Vector3(t.x, pinZ(t), t.y), Math.max(18, Math.min(orbit.r, 40))); }
+
+  /* ---------- level tabs act as cut heights ---------- */
+  let lastLevel = -1;
+  function applyLevel(force){
+    if (!ready) return;
+    const L = model.levels[levelIdx];
+    cutH = L.kind === 'floor' ? L.elevation + 4.5 : 999;
+    cutPlane.constant = cutH;
+    const attic = L.kind === 'attic';
+    layers.forEach(l => {
+      const v = (l.name === 'Roofs' || l.name === 'Ceilings') ? (l.defaultVisible && !attic) : l.defaultVisible;
+      l.mesh.visible = v; if (l.edges) l.edges.visible = v;
+    });
+    if (force || lastLevel !== levelIdx){ lastLevel = levelIdx; if (force) { const c = houseBox.getCenter(new T.Vector3()); orbit.target.copy(c); } fit(); }
+    pins(); request();
+  }
+
+  /* ---------- highlights (selected element, promoted assets) ---------- */
+  function paint(){
+    if (!ready) return;
+    const accent = new T.Color(css('--accent') || '#D9602A'), want = new Map(), hi = highlightId();
+    Object.keys(state.assets).forEach(id => { if (state.assets[id].promoted && parts.has(id)) want.set(id, 'tint'); });
+    if (hi && parts.has(hi)) want.set(hi, 'sel');
+    const dirty = new Set();
+    new Set([...lastPaint.keys(), ...want.keys()]).forEach(id => {
+      if (lastPaint.get(id) === want.get(id)) return;
+      (parts.get(id) || []).forEach(({lay, start, count}) => {
+        const mode = want.get(id), c = mode === 'sel' ? accent : mode === 'tint' ? lay.base.clone().lerp(accent, 0.35) : lay.base;
+        for (let i = start*9; i < (start+count)*9; i += 3){ lay.col[i] = c.r; lay.col[i+1] = c.g; lay.col[i+2] = c.b; }
+        dirty.add(lay);
+      });
+    });
+    dirty.forEach(l => { l.mesh.geometry.attributes.color.needsUpdate = true; });
+    lastPaint = want;
+    rooms.forEach(m => { m.material.color.set(accent); m.material.opacity = m.userData.roomId === hi ? 0.32 : 0; });
+    pins(); request();
+  }
+
+  /* ---------- task pins ---------- */
+  const tex = new Map();
+  function pinTexture(color, letter, selected, done){
+    const key = [color, letter, selected, done].join('|'); if (tex.has(key)) return tex.get(key);
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+    if (selected){ g.beginPath(); g.arc(32, 32, 30, 0, 7); g.fillStyle = css('--accent') || '#D9602A'; g.fill(); }
+    g.beginPath(); g.arc(32, 32, 22, 0, 7); g.fillStyle = color; g.globalAlpha = done ? 0.5 : 1; g.fill();
+    g.lineWidth = 4; g.strokeStyle = '#ffffff'; g.stroke(); g.globalAlpha = 1;
+    g.fillStyle = '#ffffff'; g.font = '700 24px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(letter, 32, 33);
+    const t = new T.CanvasTexture(c); tex.set(key, t); return t;
+  }
+  function pinZ(t){
+    if (t.z != null) return t.z;
+    const L = model.levels[t.level]; if (!L) return 1;
+    if (L.kind === 'site') return 0.6;
+    const r = t.roomId && model.levels[t.level].rooms.find(x => x._id === t.roomId);
+    return ((r && r.elevation != null) ? r.elevation : L.elevation) + 3;
+  }
+  function pins(){
+    if (!ready) return;
+    while (pinGroup.children.length){ const s = pinGroup.children.pop(); s.material.dispose(); }
+    const L = model.levels[levelIdx], selId = sel?.kind === 'task' ? sel.id : null, px = 30 / Math.max(1, canvas.clientHeight) * Math.tan(camera.fov * Math.PI/360);
+    state.tasks.forEach(t => {
+      if (!(passes(t) || t.id === selId)) return;
+      if (L.kind !== 'site' && t.level !== levelIdx && t.id !== selId) return;
+      const z = pinZ(t); if (z > cutH + 0.5) return;
+      const ty = typeOf(t.typeId), selected = t.id === selId;
+      const sp = new T.Sprite(new T.SpriteMaterial({map: pinTexture(ty.color, ty.name[0], selected, t.status === 'done'), depthTest:false, transparent:true, sizeAttenuation:false}));
+      sp.position.set(t.x, z, t.y); const s = px * (selected ? 1.35 : 1) * 2; sp.scale.set(s, s, 1);
+      sp.renderOrder = 10; sp.userData.taskId = t.id; pinGroup.add(sp);
+    });
+    if (sel?.kind === 'new' && draft && draft.z != null){
+      const sp = new T.Sprite(new T.SpriteMaterial({map: pinTexture('#ffffff', '+', true, false), depthTest:false, transparent:true, sizeAttenuation:false}));
+      sp.position.set(draft.x, draft.z, draft.y); sp.scale.set(px*2.4, px*2.4, 1); sp.renderOrder = 11; pinGroup.add(sp);
+    }
+    request();
+  }
+
+  /* ---------- picking ---------- */
+  function ndc(cx, cy){ const r = canvas.getBoundingClientRect(); return new T.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); }
+  function pickPin(cx, cy){
+    ray.setFromCamera(ndc(cx, cy), camera);
+    const h = ray.intersectObjects(pinGroup.children.filter(s => s.userData.taskId), false)[0];
+    return h ? h.object.userData.taskId : null;
+  }
+  function pickSurface(cx, cy){
+    ray.setFromCamera(ndc(cx, cy), camera);
+    const objs = layers.filter(l => l.mesh.visible).map(l => l.mesh).concat(rooms);
+    for (const h of ray.intersectObjects(objs, false)){
+      if (h.point.y > cutH + 0.01) continue;
+      let id = h.object.userData.roomId || null;
+      if (!id && h.object.userData.layer){
+        const fi = h.faceIndex; const p = h.object.userData.layer.parts.find(([, s, c]) => fi >= s && fi < s + c); id = p ? p[0] : null;
+      }
+      return {id, point:h.point, dir:ray.ray.direction.clone()};
+    }
+    return null;
+  }
+  // Which tab/level a 3D point belongs to, and the room under it
+  function locate(hit){
+    const p = hit.point, x = p.x, y = p.z, z = p.y;
+    if (hit.id && els[hit.id] && !isRoom(hit.id)) return {level: els[hit.id].level};
+    if (hit.id && els[hit.id]) return {level: els[hit.id].level};
+    let best = null;
+    model.levels.forEach((L, li) => {
+      if (L.kind === 'site') return;
+      L.rooms.forEach(r => { const e = els[r._id], el = r.elevation != null ? r.elevation : L.elevation;
+        if (el <= z + 0.5 && e.polys.some(pp => inPoly(x, y, pp)) && (!best || el > best.el)) best = {el, level: li, room: e.id}; });
+    });
+    if (best) return best;
+    return {level: Math.max(0, model.levels.findIndex(L => L.kind === 'site'))};
+  }
+
+  /* ---------- gestures ---------- */
+  function bindGestures(){
+    const ptrs = new Map(); let last = null, start = null, drag = null;
+    const state_ = () => { const p = [...ptrs.values()]; if (!p.length) return null;
+      const x = p.reduce((s,q) => s + q.x, 0)/p.length, y = p.reduce((s,q) => s + q.y, 0)/p.length;
+      return {n:p.length, x, y, d: p.length > 1 ? Math.hypot(p[0].x-p[1].x, p[0].y-p[1].y) : 0, pan: p.length > 1 || p[0].b === 2 || p[0].b === 1}; };
+    canvas.addEventListener('pointerdown', e => {
+      canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY, b:e.button});
+      last = state_(); if (ptrs.size === 1){ start = {x:e.clientX, y:e.clientY, moved:false};
+        const pid = !placing && sel?.kind === 'task' ? pickPin(e.clientX, e.clientY) : null;
+        drag = pid && pid === sel.id ? {id:pid} : null; }
+      canvas.classList.add('dragging');
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!ptrs.has(e.pointerId)) return;
+      ptrs.set(e.pointerId, {...ptrs.get(e.pointerId), x:e.clientX, y:e.clientY});
+      if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) start.moved = true;
+      if (drag && ptrs.size === 1){
+        if (!start.moved) return;
+        const h = pickSurface(e.clientX, e.clientY), t = taskById(drag.id);
+        if (h && t){ t.x = h.point.x - h.dir.x*0.15; t.y = h.point.z - h.dir.z*0.15; t.z = h.point.y - h.dir.y*0.15; drag.hit = h; pins(); }
+        return;
+      }
+      const g = state_(); if (!last){ last = g; return; }
+      const H = canvas.clientHeight || 1;
+      if (g.n === 1 && !g.pan){
+        orbit.theta -= (g.x - last.x) / H * 3.2;
+        orbit.phi = Math.min(Math.PI/2 - 0.02, Math.max(0.02, orbit.phi - (g.y - last.y) / H * 3.2));
+      } else {
+        const k = orbit.r * Math.tan(camera.fov * Math.PI/360) * 2 / H;
+        const right = new T.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new T.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+        orbit.target.addScaledVector(right, -(g.x - last.x) * k).addScaledVector(up, (g.y - last.y) * k);
+        if (g.n >= 2 && last.d) orbit.r = Math.min(900, Math.max(6, orbit.r * last.d / g.d));
+      }
+      last = g; place();
+    });
+    const end = e => {
+      if (!ptrs.has(e.pointerId)) return;
+      const single = ptrs.size === 1; ptrs.delete(e.pointerId);
+      if (single && e.type === 'pointerup' && start){
+        if (drag && start.moved){
+          const t = taskById(drag.id);
+          if (t && drag.hit){ const loc = locate(drag.hit); t.level = loc.level; t.roomId = roomAt(t.level, t.x, t.y); save(); renderPanel(); queueOverlay();
+            toast(t.roomId ? 'Pin moved · ' + nameOf(t.roomId) : 'Pin moved'); }
+        } else if (!start.moved) tap(e.clientX, e.clientY);
+      }
+      if (!ptrs.size){ drag = null; start = null; canvas.classList.remove('dragging'); }
+      last = ptrs.size ? state_() : null;
+    };
+    canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    canvas.addEventListener('wheel', e => { e.preventDefault(); orbit.r = Math.min(900, Math.max(6, orbit.r * Math.exp(e.deltaY * 0.0012))); place(); }, {passive:false});
+  }
+  function tap(cx, cy){
+    if (!placing){ const pid = pickPin(cx, cy); if (pid){ openTask(pid, {fromPlan:true, keepLevel:true}); return; } }
+    const h = pickSurface(cx, cy); if (!h) return;
+    if (placing){
+      const p = h.point, loc = locate(h), back_ = 0.15;
+      startDraft({level: loc.level, keepLevel: true, x: p.x - h.dir.x*back_, y: p.z - h.dir.z*back_, z: p.y - h.dir.y*back_, assetId: (h.id && isAsset(h.id)) ? h.id : ''});
+      return;
+    }
+    if (h.id && els[h.id]){ openAsset(h.id, {fromPlan:true, keepLevel:true}); return; }
+    const loc = locate({id:null, point:h.point.clone().addScaledVector(h.dir, -0.4)});
+    if (loc.room) openAsset(loc.room, {fromPlan:true, keepLevel:true});
+  }
+
+  /* ---------- render ---------- */
+  function request(){ if (!ready || pending || dim !== '3d') return; pending = true; requestAnimationFrame(() => { pending = false; renderer.render(scene, camera); }); }
+  function resize(){
+    if (!renderer) return; const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); pins(); place();
+  }
+  function setEdges(v){ showEdges = v; if (edgeMat){ edgeMat.visible = v; request(); } $('edges3d').setAttribute('aria-pressed', v); try { localStorage.setItem('ebTwin.edges', v ? '1' : '0'); } catch(e){} }
+  function theme(){ if (!ready) return; edgeMat.color.set(css('--edge3d') || '#2B3832'); lastPaint = new Map(); layers.forEach(l => { for (let i = 0; i < l.col.length; i += 3){ l.col[i] = l.base.r; l.col[i+1] = l.base.g; l.col[i+2] = l.base.b; } l.mesh.geometry.attributes.color.needsUpdate = true; }); paint(); }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
+  new MutationObserver(theme).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+  $('edges3d').addEventListener('click', () => setEdges(!showEdges));
+  $('edges3d').setAttribute('aria-pressed', showEdges);
+
+  return {open, applyLevel, paint, pins, fit, zoom, focusId, focusTask, request, get ready(){ return ready; }, _debug: () => ({ready, layers: layers.length, rooms: rooms.length, parts: parts.size, cutH, pins: pinGroup ? pinGroup.children.map(c => c.userData.taskId) : []})};
+})();
+
+function setDim(d){
+  dim = d;
+  svg.toggleAttribute('hidden', d === '3d'); $('stage3d').hidden = d !== '3d';
+  document.querySelectorAll('#dimseg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.dim === d));
+  $('foot-left').textContent = d === '3d' ? 'Drag to orbit · two fingers to pan · pinch to zoom' : 'Pinch or scroll to zoom · drag to move';
+  $('foot-right').textContent = d === '3d' ? 'Tap anything to open it · select a task, then drag its pin' : 'Select a task, then drag its pin to the exact spot';
+  $('placetext').textContent = d === '3d' ? 'Tap any surface where the task goes.' : 'Tap the plan where the task goes.';
+  try { localStorage.setItem('ebTwin.dim', d); } catch(e){}
+  if (d === '3d') V3.open(); else queueOverlay();
+}
+$('dimseg').addEventListener('click', e => { const b = e.target.closest('[data-dim]'); if (b && b.dataset.dim !== dim) setDim(b.dataset.dim); });
+
+
+/* ================= Boot ================= */
+(async function boot(){
+  try {
+    const r = await fetch('model.json'); if (!r.ok) throw new Error('HTTP ' + r.status);
+    model = await r.json();
+  } catch(err){
+    panel.innerHTML = `<p class="loaderr">Could not load model.json (${esc(err.message)}). It needs to sit next to index.html.</p>`;
+    $('subline').textContent = 'Model not loaded.'; return;
+  }
+  indexModel();
+  idb = await openDB();
+  let s = await dbGet('kv', 'state');
+  if (!s) s = await migrateV2();
+  state = s ? defaults(s) : seed();
+  // Tasks store a level index; if the model's tab order changed (e.g. the Lot tab was added), remap by name
+  const names = model.levels.map(l => l.name), oldNames = state.levelNames || ['First Floor', 'Second Floor'];
+  if (s && oldNames.join('|') !== names.join('|')){
+    state.tasks.forEach(t => { const i = names.indexOf(oldNames[t.level]); if (i >= 0) t.level = i; });
+  }
+  state.levelNames = names;
+  if (!s || oldNames.join('|') !== names.join('|')) save();
+  levelIdx = Math.max(0, model.levels.findIndex(l => l.kind === 'floor'));
+  svg.style.aspectRatio = fits[levelIdx].w + ' / ' + fits[levelIdx].h;
+  if (!idb) toast('This browser blocks storage, so changes last only until you close the page.');
+  renderAll();
+  let d0 = '2d'; try { d0 = localStorage.getItem('ebTwin.dim') || '2d'; } catch(e){}
+  if (d0 === '3d') setDim('3d');
+})();
+})();
+</script>
+
+</body>
+</html>

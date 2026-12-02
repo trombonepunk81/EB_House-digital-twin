@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EB House 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/* Layout: title row, a full-width 3D stage, and a control strip (layers + cut height) under it. Same palette as EB House Twin. */
+:root {
+  --bg: #EDF1EC; --surface: #FFFFFF; --ink: #1C2A23; --muted: #5A6A61; --line: #CAD4CC;
+  --stage: #F4F7F3; --stage-sky: #DDE7EE; --edge: #2B3832;
+  --accent: #D9602A; --accent-ink: #FFFFFF; --accent-soft: #FBE6DA;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111714; --surface: #19211D; --ink: #E3EBE6; --muted: #98A79F; --line: #2D3A33;
+  --stage: #1A221E; --stage-sky: #24303A; --edge: #0B100D;
+  --accent: #F08A4B; --accent-ink: #1A110B; --accent-soft: #3A2418; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111714; --surface: #19211D; --ink: #E3EBE6; --muted: #98A79F; --line: #2D3A33;
+  --stage: #1A221E; --stage-sky: #24303A; --edge: #0B100D;
+  --accent: #F08A4B; --accent-ink: #1A110B; --accent-soft: #3A2418; color-scheme: dark }
+
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.45; }
+.wrap { max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px;
+  padding-block: 18px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 16px; }
+h1 { font-family: var(--display); font-size: 1.6rem; margin: 0; letter-spacing: -.01em; }
+.sub { color: var(--muted); font-size: .88rem; margin: 0; }
+.mono { font-family: var(--mono); }
+
+.stage { position: relative; height: min(72vh, 760px); min-height: 360px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line);
+  background: linear-gradient(var(--stage-sky), var(--stage) 70%); touch-action: none; }
+.stage canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.stage canvas.dragging { cursor: grabbing; }
+.overlay { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: .95rem; pointer-events: none; text-align: center; padding: 20px; }
+.views { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.views button, .tool { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; height: 34px; padding: 0 12px;
+  font: 600 .85rem var(--display); cursor: pointer; }
+.views button:hover, .tool:hover { border-color: var(--accent); }
+.hint { position: absolute; left: 12px; bottom: 10px; color: var(--muted); font-size: .76rem; background: color-mix(in srgb, var(--surface) 80%, transparent); padding: 3px 8px; border-radius: 6px; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.label { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-right: 4px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 5px 11px; font: 500 .84rem var(--body); cursor: pointer; }
+.chip[aria-pressed="false"] { color: var(--muted); background: transparent; }
+.chip[aria-pressed="false"] .sw { opacity: .3; }
+.sw { width: 10px; height: 10px; border-radius: 3px; background: var(--c); border: 1px solid rgba(0,0,0,.15); }
+.seg { display: flex; flex-wrap: wrap; gap: 3px; background: var(--bg); padding: 3px; border-radius: 10px; }
+.seg button { font: 600 .84rem var(--display); border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+input[type="range"] { width: 180px; accent-color: var(--accent); }
+.cutval { font-family: var(--mono); font-size: .82rem; color: var(--muted); min-width: 4.5em; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.foot { color: var(--muted); font-size: .8rem; margin: 0; }
+@media (max-width: 600px) { .stage { height: 62vh; } input[type="range"] { width: 140px; } }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>EB House 3D</h1>
+      <p class="sub" id="sub">Loading the model…</p>
+    </div>
+    <p class="sub mono" id="src"></p>
+  </header>
+
+  <div class="stage" id="stage">
+    <canvas id="c" aria-label="3D model of the house. Drag to orbit."></canvas>
+    <div class="overlay" id="msg">Loading the model…</div>
+    <div class="views" aria-label="Camera">
+      <button type="button" data-view="iso">3D</button>
+      <button type="button" data-view="front">Front</button>
+      <button type="button" data-view="back">Back</button>
+      <button type="button" data-view="top">Top</button>
+    </div>
+    <div class="hint" id="hint">Drag to orbit · two fingers or right-drag to pan · pinch or scroll to zoom</div>
+  </div>
+
+  <div class="controls">
+    <div class="group" role="group" aria-label="Cut the model">
+      <span class="label">Show</span>
+      <div class="seg" id="cuts">
+        <button type="button" data-cut="999" aria-pressed="true">Everything</button>
+        <button type="button" data-cut="17.5" aria-pressed="false">No roof</button>
+        <button type="button" data-cut="13" aria-pressed="false">Second floor</button>
+        <button type="button" data-cut="4.5" aria-pressed="false">First floor</button>
+      </div>
+      <label class="label" for="cut" style="margin-left:6px">Cut</label>
+      <input type="range" id="cut" min="1" max="31" step="0.5" value="31">
+      <span class="cutval" id="cutval">none</span>
+    </div>
+    <div class="group" id="layers" role="group" aria-label="Layers"><span class="label">Layers</span></div>
+  </div>
+  <p class="foot">Generated from the Revit IFC export. Re-run <span class="mono">ifc_to_mesh.py</span> after each export to refresh it.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+const $ = id => document.getElementById(id);
+const canvas = $('c'), stage = $('stage');
+if (!window.THREE){ $('msg').textContent = 'The 3D library did not load. Check the connection and reload.'; return; }
+
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 2000);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9a8f, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 0.65); sun.position.set(-60, 120, 80); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.2); fill.position.set(80, 40, -60); scene.add(fill);
+const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 999);
+renderer.clippingPlanes = [cutPlane];
+
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const layers = [];   // {name, mesh, edges, chip}
+let edgeMat;
+
+/* ---------- Orbit camera (no extra library) ---------- */
+const orbit = {target:new THREE.Vector3(), r:120, theta:-0.9, phi:1.0};
+function placeCamera(){
+  const {target:t, r, theta, phi} = orbit;
+  camera.position.set(t.x + r*Math.sin(phi)*Math.sin(theta), t.y + r*Math.cos(phi), t.z + r*Math.sin(phi)*Math.cos(theta));
+  camera.lookAt(t); camera.updateMatrix(); requestRender();
+}
+let houseBox = null;
+function setView(name){
+  const c = houseBox.getCenter(new THREE.Vector3()), size = houseBox.getSize(new THREE.Vector3()).length();
+  orbit.target.copy(c); orbit.r = size * 1.25;
+  const presets = {iso:[-0.75, 1.0], front:[0, 1.35], back:[Math.PI, 1.35], top:[0, 0.02]};
+  [orbit.theta, orbit.phi] = presets[name] || presets.iso;
+  placeCamera();
+}
+const ptrs = new Map(); let last = null;
+canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY, b:e.button}); last = gestureState(); canvas.classList.add('dragging'); });
+canvas.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.set(e.pointerId, {...ptrs.get(e.pointerId), x:e.clientX, y:e.clientY});
+  const g = gestureState(); if (!last){ last = g; return; }
+  const h = canvas.clientHeight || 1;
+  if (g.n === 1 && !g.pan){
+    orbit.theta -= (g.x - last.x) / h * 3.2;
+    orbit.phi = Math.min(Math.PI/2 - 0.02, Math.max(0.02, orbit.phi - (g.y - last.y) / h * 3.2));
+  } else {
+    pan(g.x - last.x, g.y - last.y);
+    if (g.n >= 2 && last.d) orbit.r = Math.min(800, Math.max(8, orbit.r * last.d / g.d));
+  }
+  last = g; placeCamera();
+});
+const endPtr = e => { ptrs.delete(e.pointerId); last = ptrs.size ? gestureState() : null; if (!ptrs.size) canvas.classList.remove('dragging'); };
+canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('wheel', e => { e.preventDefault(); orbit.r = Math.min(800, Math.max(8, orbit.r * Math.exp(e.deltaY * 0.0012))); placeCamera(); }, {passive:false});
+function gestureState(){
+  const p = [...ptrs.values()]; if (!p.length) return null;
+  const x = p.reduce((s,q) => s + q.x, 0)/p.length, y = p.reduce((s,q) => s + q.y, 0)/p.length;
+  const d = p.length > 1 ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0;
+  return {n:p.length, x, y, d, pan: p.length > 1 || p[0].b === 2 || p[0].b === 1};
+}
+function pan(dx, dy){
+  const h = canvas.clientHeight || 1, k = orbit.r * Math.tan(camera.fov * Math.PI/360) * 2 / h;
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+  orbit.target.addScaledVector(right, -dx * k).addScaledVector(up, dy * k);
+}
+
+/* ---------- Rendering ---------- */
+let pending = false;
+function requestRender(){ if (!pending){ pending = true; requestAnimationFrame(() => { pending = false; renderer.render(scene, camera); }); } }
+function resize(){
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); requestRender();
+}
+new ResizeObserver(resize).observe(stage);
+function applyTheme(){ if (edgeMat){ edgeMat.color.set(css('--edge') || '#2B3832'); requestRender(); } }
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+new MutationObserver(applyTheme).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+
+/* ---------- Cut height ---------- */
+function setCut(h){
+  const top = 31, none = h >= top;
+  cutPlane.constant = none ? 999 : h;
+  $('cut').value = Math.min(top, h);
+  $('cutval').textContent = none ? 'none' : h.toFixed(1) + ' ft';
+  document.querySelectorAll('#cuts button').forEach(b => b.setAttribute('aria-pressed', Math.abs(+b.dataset.cut - (none ? 999 : h)) < 0.01));
+  requestRender();
+}
+$('cut').addEventListener('input', e => setCut(+e.target.value));
+$('cuts').addEventListener('click', e => { const b = e.target.closest('[data-cut]'); if (b) setCut(+b.dataset.cut); });
+document.querySelector('.views').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
+
+/* ---------- Load ---------- */
+const EDGE_LAYERS = new Set(['Walls', 'Roofs', 'Fence', 'Floors', 'Paving', 'Stairs', 'Equipment']);
+fetch('mesh.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(m => {
+  edgeMat = new THREE.LineBasicMaterial({color: css('--edge') || '#2B3832', transparent:true, opacity:0.28});
+  let tris = 0;
+  m.layers.forEach(L => {
+    const src = L.positions, pos = new Float32Array(src.length);
+    for (let i = 0; i < src.length; i += 3){ pos[i] = src[i]; pos[i+1] = src[i+2]; pos[i+2] = -src[i+1]; }   // IFC z-up -> three y-up
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.computeVertexNormals();
+    const mat = new THREE.MeshLambertMaterial({color:L.color, side:THREE.DoubleSide, transparent:L.opacity < 1, opacity:L.opacity,
+      polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1});
+    const mesh = new THREE.Mesh(geo, mat); mesh.visible = L.visible; scene.add(mesh);
+    let edges = null;
+    if (EDGE_LAYERS.has(L.name)){ edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 28), edgeMat); edges.visible = L.visible; scene.add(edges); }
+    tris += src.length / 9;
+    const chip = document.createElement('button');
+    chip.type = 'button'; chip.className = 'chip'; chip.setAttribute('aria-pressed', L.visible);
+    chip.innerHTML = `<span class="sw" style="--c:${L.color}"></span>${L.name}`;
+    chip.addEventListener('click', () => { const v = !mesh.visible; mesh.visible = v; if (edges) edges.visible = v; chip.setAttribute('aria-pressed', v); requestRender(); });
+    $('layers').appendChild(chip);
+    layers.push({name:L.name, mesh, edges});
+  });
+  // Outline toggle (edge lines on walls, roofs, floors, fence ...)
+  let showEdges = true;
+  try { showEdges = localStorage.getItem('ebHouse3d.edges') !== '0'; } catch(e){}
+  const ec = document.createElement('button');
+  ec.type = 'button'; ec.className = 'chip'; ec.innerHTML = '<span class="sw" style="--c:var(--edge)"></span>Outlines';
+  const setEdges = v => { showEdges = v; edgeMat.visible = v; ec.setAttribute('aria-pressed', v); try { localStorage.setItem('ebHouse3d.edges', v ? '1' : '0'); } catch(e){} requestRender(); };
+  ec.addEventListener('click', () => setEdges(!showEdges));
+  $('layers').appendChild(ec); setEdges(showEdges);
+  houseBox = new THREE.Box3();
+  layers.filter(l => ['Walls','Roofs'].includes(l.name)).forEach(l => houseBox.expandByObject(l.mesh));
+  if (houseBox.isEmpty()) layers.forEach(l => houseBox.expandByObject(l.mesh));
+  $('sub').textContent = `${m.layers.length} layers · ${Math.round(tris).toLocaleString()} triangles · drag to look around`;
+  $('src').textContent = m.source || '';
+  $('msg').hidden = true;
+  resize(); setView('iso'); setCut(31);
+}).catch(err => { $('msg').textContent = 'Could not load mesh.json (' + err.message + '). It needs to sit next to this page.'; $('sub').textContent = 'Model not loaded.'; });
+})();
+</script>
+
+</body>
+</html>
