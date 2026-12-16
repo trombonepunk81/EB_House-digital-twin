@@ -44,6 +44,14 @@ so installed copies pick up the update (they show a "new version is ready" bar).
 Turn on GitHub Pages for this repo (Settings -> Pages -> deploy from branch, root folder).
 The page must be served over http(s); opening index.html straight from disk will not load model.json.
 
-## Data
-Version 1 stores tasks, assets, comments and files in the browser's IndexedDB, per device.
-Next step: Supabase for shared sign-in, a shared database, and file storage.
+## Data and sync
+Each device keeps a copy in the browser (IndexedDB) so the app works offline.
+Signed-in devices sync through Supabase (project `eyiltflydxskkclwdzix`):
+- Sign-in is by emailed link. Only addresses in the `members` table can read or write, and new sign-ups are turned off.
+- Everything the app saves is a row in `records` (kind + id, JSON data). Deletes are kept as marks so other devices learn about them. The server stamps each change; the newest change wins, and edits made offline go up on the next sync.
+- Photos and files go in the private `files` storage bucket.
+- `supabase/setup.sql` creates all of this. It is safe to run again.
+
+To add someone: run `insert into public.members (email, name) values ('them@example.com', 'Name');` in the SQL Editor, then invite them under Authentication > Users.
+
+Sync only runs on the published site. The key in `index.html` is the publishable key, which is meant to be public; never put the secret key in this repo.
