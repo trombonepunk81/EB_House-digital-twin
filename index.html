@@ -1185,9 +1185,9 @@ function syncSection(){
   }
   return `<section class="sect" id="sync-sect"><h3>Sign in to sync</h3>
     <p class="hint">Sign in to keep tasks, photos and asset details the same on every device. Only household members can sign in.</p>
-    <form class="signin" id="signin-email"><label class="vh" for="si-email">Email</label><input type="email" id="si-email" placeholder="you@example.com" autocomplete="email" required value="${esc(signinEmail)}"><button class="primary" type="submit">${codeSent ? 'Resend' : 'Email me a link'}</button></form>
-    ${codeSent ? `<p class="hint">Check your email and tap the link. It opens the app signed in. If the email shows a 6-digit code instead, enter it here.</p>
-    <form class="signin" id="signin-code"><label class="vh" for="si-code">Code from the email</label><input id="si-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" placeholder="6-digit code" required><button class="primary" type="submit">Sign in</button></form>` : ''}
+    <form class="signin" id="signin-email"><label class="vh" for="si-email">Email</label><input type="email" id="si-email" placeholder="you@example.com" autocomplete="email" required value="${esc(signinEmail)}"><button class="primary" type="submit">${codeSent ? 'Resend' : 'Email me a code'}</button></form>
+    ${codeSent ? `<p class="hint">Check your email. Type the code from it here, or tap the link in it. In the home-screen app, use the code.</p>
+    <form class="signin" id="signin-code"><label class="vh" for="si-code">Code from the email</label><input id="si-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" placeholder="Code" required><button class="primary" type="submit">Sign in</button></form>` : ''}
   </section>`;
 }
 function settingsView(){
@@ -1363,7 +1363,7 @@ panel.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target;
   if (f.id === 'signin-email'){
     signinEmail = $('si-email').value.trim(); const b = f.querySelector('button'); b.disabled = true;
-    Cloud.sendCode(signinEmail).then(() => { codeSent = true; renderPanel(); $('si-code')?.focus(); toast('Link sent to ' + signinEmail); })
+    Cloud.sendCode(signinEmail).then(() => { codeSent = true; renderPanel(); $('si-code')?.focus(); toast('Code sent to ' + signinEmail); })
       .catch(err => { b.disabled = false; toast(err.message); });
     return;
   }
