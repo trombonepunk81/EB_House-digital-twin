@@ -1027,7 +1027,7 @@ function listView(){
     return `<div><div class="eyebrow">Whole house</div><h2>${label} <span class="n" style="font-size:1rem;color:var(--muted)">${list.length}</span></h2></div>${seg}
       ${byLevel.length ? byLevel.map(g => `<div class="group"><h3>${esc(g.L.name)}</h3><ul class="tasks">${g.items.map(t => taskRow(t)).join('')}</ul></div>`).join('')
         : '<p class="empty">No tasks match these filters. Use + Task to drop one on the plan, or tap a room.</p>'}
-      <p class="foot">Saved on this device for now. Shared sign-in comes with the Supabase step.</p>`;
+      <p class="foot">${Cloud.on() ? 'Synced across your signed-in devices.' : 'Saved on this device only. Sign in to sync with your other devices.'}</p>`;
   }
   const groups = model.levels.map((L,li) => {
     const row = id => { const n = openCount(id); return `<li><button type="button" class="arow" data-act="gotoasset" data-asset="${id}"><span>${esc(nameOf(id))}<span class="kind">${esc(catOf(id))}</span></span><span class="count${n?'':' zero'}">${n}</span></button></li>`; };
