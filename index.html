@@ -12,6 +12,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/favicon-64.png">
 <title>EB House Twin</title>
+<meta name="claude:search" content="A home digital twin for tracking household tasks on a floor plan and 3D model of a house and lot. People pin tasks to rooms, fixtures and appliances, add comments, photos and custom asset attributes, and switch between level tabs and a 2D or 3D view. Similar to a facilities or asset-maintenance app.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
@@ -90,6 +91,13 @@ h1 { font-family: var(--display); font-size: 1.6rem; margin: 0; letter-spacing: 
 .msg3d { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; color: var(--muted); font-size: .92rem; pointer-events: none; }
 .edges3d { position: absolute; top: 8px; right: 8px; }
 .edges3d[aria-pressed="true"] { outline: none; }
+.cut3d { position: absolute; left: 8px; bottom: 8px; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; max-width: calc(100% - 16px); }
+.cut3d label { font-weight: 600; }
+.cut3d input { width: 150px; min-width: 0; accent-color: var(--accent); }
+.cut3d output { font-variant-numeric: tabular-nums; min-width: 4.6em; color: var(--muted); }
+.cut3d .toolbtn { min-height: 32px; padding: 0 10px; font-size: 13px; }
+@media (max-width: 520px){ .cut3d input { width: 100px; } }
 .edges3d[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
 #dimseg button { padding: 6px 12px; }
 .mapfoot { display: flex; justify-content: space-between; color: var(--muted); font-size: .75rem; gap: 8px; flex-wrap: wrap; }
@@ -287,6 +295,12 @@ ul.tasks, ul.assets, ul.comments, ul.reflist, ul.setlist { list-style: none; mar
       <canvas id="c3d" aria-label="3D model. Drag to orbit, tap to select."></canvas>
       <div class="msg3d" id="msg3d" hidden></div>
       <button type="button" class="toolbtn edges3d" id="edges3d" aria-pressed="true">Outlines</button>
+      <div class="cut3d" id="cut3d">
+        <label for="cutr">Section</label>
+        <input type="range" id="cutr" min="1" max="30" step="0.25" value="4.5" aria-describedby="cutv">
+        <output id="cutv" for="cutr">4′ 6″</output>
+        <button type="button" class="toolbtn" id="cutreset" title="Back to the level's default cut">Reset</button>
+      </div>
     </div>
     <div class="mapfoot"><span id="foot-left">Pinch or scroll to zoom · drag to move</span><span id="foot-right">Select a task, then drag its pin to the exact spot</span></div>
   </section>
@@ -1309,13 +1323,30 @@ const V3 = (() => {
   }
   function focusTask(t){ if (ready) flyTo(new T.Vector3(t.x, pinZ(t), t.y), Math.max(18, Math.min(orbit.r, 40))); }
 
-  /* ---------- level tabs act as cut heights ---------- */
+  /* ---------- level tabs act as cut heights; the Section slider overrides per level ---------- */
   let lastLevel = -1;
+  const cutDefault = li => model.levels[li].kind === 'floor' ? 4.5 : 30;      // 30 = no cut
+  let cutOverride = {}; try { cutOverride = JSON.parse(localStorage.getItem('ebTwin.cut') || '{}') || {}; } catch(e){}
+  const cutFor = li => cutOverride[model.levels[li].id] ?? cutDefault(li);
+  function fmtFt(v){ const ft = Math.floor(v + 1e-6), inch = Math.round((v - ft) * 12); return ft + '′ ' + inch + '″'; }
+  function showCut(off){ $('cutr').value = off; $('cutv').textContent = off >= 30 ? 'Off' : fmtFt(off) + ' up'; }
+  function setCut(off, persist){
+    const id = model.levels[levelIdx].id;
+    if (off === null) delete cutOverride[id]; else cutOverride[id] = off;
+    if (persist) try { localStorage.setItem('ebTwin.cut', JSON.stringify(cutOverride)); } catch(e){}
+    if (!ready) return; const L = model.levels[levelIdx], o = cutFor(levelIdx);
+    cutH = o >= 30 ? 999 : L.elevation + o; cutPlane.constant = cutH; showCut(o); pins(); request();
+  }
+  $('cutr').addEventListener('input', e => setCut(+e.target.value, false));
+  $('cutr').addEventListener('change', e => setCut(+e.target.value, true));
+  $('cutreset').addEventListener('click', () => setCut(null, true));
   function applyLevel(force){
     if (!ready) return;
     const L = model.levels[levelIdx];
-    cutH = L.kind === 'floor' ? L.elevation + 4.5 : 999;
+    const off = cutFor(levelIdx);
+    cutH = off >= 30 ? 999 : L.elevation + off;
     cutPlane.constant = cutH;
+    showCut(off);
     const attic = L.kind === 'attic';
     layers.forEach(l => {
       const v = (l.name === 'Roofs' || l.name === 'Ceilings') ? (l.defaultVisible && !attic) : l.defaultVisible;
