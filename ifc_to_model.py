@@ -532,18 +532,25 @@ def main(src, dst):
             x1, y1 = poly[i]; x2, y2 = poly[(i+1) % n]
             if (y1 > y) != (y2 > y) and x < (x2-x1)*(y-y1)/(y2-y1) + x1: c = not c
         return c
+    tag_of_el = lambda el: False
     if floors:
-        gpolys = []
+        gpolys, gnames = [], []
         for k in by_type.get('IFCSPACE', []):
             if storey_of.get(k) == floors[0]:
-                ps, _ = footprint_and_z(E[k][1]); gpolys += ps[:1]
+                ps, _ = footprint_and_z(E[k][1])
+                if ps: gpolys.append(ps[0]); gnames.append(E[k][1][7] or E[k][1][2])
         kept = []
         for sk2, el in equipment:
             pts = el['polys'][0]
             mid = (sum(p[0] for p in pts)/len(pts), sum(p[1] for p in pts)/len(pts))
-            if sk2 == floors[0] and gpolys and not any(pip(mid, g) for g in gpolys):
+            # 1 ft tolerance keeps wall-mounted items (panels set into a wall) indoors
+            if sk2 == floors[0] and gpolys and not any(pip(mid, g) or near_poly(mid, g, 1.0) for g in gpolys):
                 el['outdoor'] = True; site['elements'].append(el)
-            else: kept.append((sk2, el))
+            else:
+                if sk2 == floors[0] and ' · ' not in el['name'] and not tag_of_el(el):      # wall-mounted, no room yet: name it by the nearest room
+                    hit = [n for g, n in zip(gpolys, gnames) if pip(mid, g) or near_poly(mid, g, 1.0)]
+                    if hit: el['name'] += ' · ' + hit[0]
+                kept.append((sk2, el))
         equipment[:] = kept
         print('Outdoor equipment moved to Lot: ' + ', '.join(el['name'] for el in site['elements'] if el.get('outdoor')))
 
