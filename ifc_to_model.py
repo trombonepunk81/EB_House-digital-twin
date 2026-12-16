@@ -253,14 +253,28 @@ EQUIP_CLASSES = ('IFCFLOWTERMINAL', 'IFCSANITARYTERMINAL', 'IFCELECTRICAPPLIANCE
     'IFCLIGHTFIXTURE', 'IFCOUTLET', 'IFCSWITCHINGDEVICE', 'IFCAIRTERMINAL', 'IFCBOILER', 'IFCTANK', 'IFCPUMP', 'IFCFAN',
     'IFCBUILDINGELEMENTPROXY')
 SKIP_NAMES = re.compile(r'muntin|trim-|model text|^text|chimney', re.I)
+# Names are matched after underscores and dashes become spaces, so
+# "Mechanical_Equipment_Heaters-Rheem-Electric_Water_Heater" still reads as a water heater.
 CATEGORY_WORDS = [
-    ('Appliance',   r'refrigerator|fridge|range|oven|cooktop|dishwasher|microwave|washer|dryer|freezer|hood|disposal'),
-    ('HVAC',        r'furnace|air handler|ahu|condens|heat pump|hvac|thermostat|diffuser|register|return|duct|mini.?split|blower|coil'),
-    ('Plumbing',    r'water heater|toilet|water closet|sink|lavatory|tub|shower|faucet|hose bib|sump|softener|plumbing'),
-    ('Electrical',  r'panel|breaker|meter|switchboard|subpanel|outlet|receptacle|switch|generator|electrical'),
-    ('Electronics', r'tv|television|router|speaker|computer|camera|doorbell'),
-    ('Furniture',   r'bed|sofa|couch|chair|table|desk|dresser|cabinet|shelf|bookcase|nightstand|casework|counter'),
+    ('Furniture',   r'cabinet|counter ?top|casework|vanity counter|bed\b|sofa|couch|chair|table|desk|dresser|shelf|bookcase|nightstand'),
+    ('Plumbing',    r'water heater|toilet|water closet|sink|lavatory|bath ?tub|\btub\b|shower|faucet|hose bib|sump|softener|plumbing'),
+    ('HVAC',        r'air conditioner|air conditioning|furnace|air handler|\bahu\b|fan coil|condens|heat pump|hvac|thermostat|diffuser|mini ?split|blower|\bgs\d'),
+    ('Appliance',   r'refrigerator|fridge|\brange\b|oven|stove|cooktop|dishwasher|microwave|washer|washing|jet clean|dryer|freezer|\bhood\b|disposal|grill|smoker|appliance'),
+    ('Electrical',  r'panel|breaker|\bmeter\b|switchboard|subpanel|outlet|receptacle|generator|electrical'),
+    ('Electronics', r'\btv\b|television|router|speaker|computer|camera|doorbell'),
 ]
+# Short, readable names for the app (the full Revit family/type stays as "type")
+FRIENDLY = [('counter ?top','Countertop'), ('cabinet','Cabinet'), ('water heater','Water heater'), ('fan coil','Air handler'), ('air handler','Air handler'), ('mini ?split|asuh|fujitsu','Mini-split'),
+    ('air conditioner|\\bgs\\d','AC condenser'), ('heat pump','Heat pump'), ('refrigerator|fridge','Refrigerator'), ('dishwasher','Dishwasher'),
+    ('grill|smoker','Grill'), ('microwave','Microwave'), ('stove|\\brange\\b|cooktop','Range'), ('dryer','Dryer'), ('washer|washing|jet clean','Washer'), ('\\btv\\b|television','TV'),
+    ('toilet|water closet','Toilet'), ('bath ?tub|\\btub\\b','Bathtub'), ('shower','Shower'), ('kitchen.*sink|sink kitchen','Kitchen sink'),
+    ('sink|lavatory','Sink'), ('panel','Electrical panel'), ('vanity','Vanity')]
+def norm_name(n): return re.sub(r'[_\-]+', ' ', n or '')
+def friendly_name(n):
+    t = norm_name(n)
+    for rx, label in FRIENDLY:
+        if re.search(rx, t, re.I): return label
+    return None
 CLASS_CATEGORY = {'IFCSANITARYTERMINAL': 'Plumbing', 'IFCELECTRICAPPLIANCE': 'Appliance', 'IFCFURNISHINGELEMENT': 'Furniture', 'IFCFURNITURE': 'Furniture',
     'IFCFLOWCONTROLLER': 'Electrical', 'IFCELECTRICDISTRIBUTIONBOARD': 'Electrical', 'IFCELECTRICDISTRIBUTIONPOINT': 'Electrical',
     'IFCSWITCHINGDEVICE': 'Electrical', 'IFCOUTLET': 'Electrical', 'IFCLIGHTFIXTURE': 'Electrical',
@@ -268,7 +282,7 @@ CLASS_CATEGORY = {'IFCSANITARYTERMINAL': 'Plumbing', 'IFCELECTRICAPPLIANCE': 'Ap
     'IFCFLOWSTORAGEDEVICE': 'Plumbing', 'IFCFLOWTREATMENTDEVICE': 'Plumbing', 'IFCBOILER': 'HVAC', 'IFCPUMP': 'Plumbing', 'IFCTANK': 'Plumbing', 'IFCFAN': 'HVAC'}
 def equip_category(cls, name):
     for cat, rx in CATEGORY_WORDS:
-        if re.search(rx, name, re.I): return cat
+        if re.search(rx, norm_name(name), re.I): return cat
     return CLASS_CATEGORY.get(cls, 'Other')
 def clean_name(n):
     n = re.sub(r':\d+$', '', n or '').strip()       # Revit appends the element id
@@ -350,6 +364,13 @@ def main(src, dst):
         a = E[k][1]
         if E[a[4][1]][0] == 'IFCBUILDINGSTOREY':
             for c in a[5]: storey_of[c[1]] = a[4][1]
+    # Revit can place fixtures inside a room (IfcSpace); look through the room to its level
+    space_of = {}
+    for k, v in list(storey_of.items()):
+        hops = 0
+        while v in E and E[v][0] == 'IFCSPACE' and hops < 4:
+            space_of.setdefault(k, v); v = storey_of.get(v); hops += 1
+        storey_of[k] = v
     sname = {k: E[k][1][2] for _, k in storeys}
     selev = {k: e for e, k in storeys}
     is_attic = lambda n: 'attic' in n.lower() or n.strip().lower() == 'roof'
@@ -434,9 +455,21 @@ def main(src, dst):
             a = E[k][1]; t = tag(k); raw = a[2] or ''
             if is_site(k) or SKIP_NAMES.search(raw) or (t and step_skip(t)): continue
             poly, zr = product_outline(a)
-            nm = t or clean_name(raw)
-            equipment.append((storey_of.get(k), dict(id=a[0], name=nm, category=equip_category(cls, raw),
+            cat = equip_category(cls, raw); fr = friendly_name(raw)
+            room = space_of.get(k); rname = (E[room][1][7] or E[room][1][2]) if room else None
+            nm = t or ((fr + (' · ' + rname if rname else '')) if fr else clean_name(raw))
+            # Fixtures, appliances and equipment start out as assets; cabinets and furniture don't
+            equipment.append((storey_of.get(k), dict(id=a[0], name=nm, category=cat, asset=(cat != 'Furniture'),
                 type=clean_name(raw), revitId=a[7], polys=[rp(poly)], z=round(zr[0], 2))))
+
+    # Number repeats so they can be told apart: "Sink 1 · Master Bathroom", "Sink 2 · Master Bathroom"
+    from collections import Counter
+    counts = Counter(el['name'] for _, el in equipment); seen = Counter()
+    for _, el in sorted(equipment, key=lambda se: (se[1]['name'], se[1]['polys'][0][0][0], se[1]['polys'][0][0][1])):
+        n = el['name']
+        if counts[n] > 1:
+            seen[n] += 1; head, sep, tail = n.partition(' · ')
+            el['name'] = '%s %d%s%s' % (head, seen[n], sep, tail)
 
     # Rooms per storey
     def rooms_for(sk):
@@ -491,6 +524,28 @@ def main(src, dst):
             d = door_like(k, E[k][0]); d['id'] = uniq(d['id'])
             (site['doors'] if E[k][0] == 'IFCDOOR' else site['windows']).append(d)
     out['levels'].append(site)
+
+    # Ground-floor equipment that sits outside every room (AC condensers, grill) belongs on the Lot tab
+    def pip(pt, poly):
+        x, y = pt; c = False; n = len(poly)
+        for i in range(n):
+            x1, y1 = poly[i]; x2, y2 = poly[(i+1) % n]
+            if (y1 > y) != (y2 > y) and x < (x2-x1)*(y-y1)/(y2-y1) + x1: c = not c
+        return c
+    if floors:
+        gpolys = []
+        for k in by_type.get('IFCSPACE', []):
+            if storey_of.get(k) == floors[0]:
+                ps, _ = footprint_and_z(E[k][1]); gpolys += ps[:1]
+        kept = []
+        for sk2, el in equipment:
+            pts = el['polys'][0]
+            mid = (sum(p[0] for p in pts)/len(pts), sum(p[1] for p in pts)/len(pts))
+            if sk2 == floors[0] and gpolys and not any(pip(mid, g) for g in gpolys):
+                el['outdoor'] = True; site['elements'].append(el)
+            else: kept.append((sk2, el))
+        equipment[:] = kept
+        print('Outdoor equipment moved to Lot: ' + ', '.join(el['name'] for el in site['elements'] if el.get('outdoor')))
 
     # ---- Floor tabs
     for sk in floors:

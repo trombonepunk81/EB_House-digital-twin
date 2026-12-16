@@ -268,6 +268,20 @@ def item_tris(item, T, openings=None, depth=0):
                 else: loops.append(pts)
             if loops: out += tri_polygon3d(loops)
         return out
+    if t in ('IFCFACEBASEDSURFACEMODEL', 'IFCSHELLBASEDSURFACEMODEL'):
+        out = []
+        for sh in a[0]:                       # connected face sets / open or closed shells
+            for f in R(sh)[1][0]:
+                loops = []
+                for bd in R(f)[1][0]:
+                    bd_t, bd_a = R(bd); lp = R(bd_a[0])
+                    if lp[0] != 'IFCPOLYLOOP': continue
+                    pts = [apply(T, pt3(p)) for p in lp[1][0]]
+                    if bd_a[1] in ('F', False): pts = pts[::-1]
+                    if bd_t == 'IFCFACEOUTERBOUND': loops.insert(0, pts)
+                    else: loops.append(pts)
+                if loops: out += tri_polygon3d(loops)
+        return out
     if t == 'IFCMAPPEDITEM':
         src = R(a[0])[1]
         Mx = mul(mul(T, cto(a[1])), ax3(src[0]) if R(src[0])[0] == 'IFCAXIS2PLACEMENT3D' else IDT)

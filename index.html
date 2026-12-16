@@ -3,6 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1C2A23">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="House Twin">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/favicon-64.png">
 <title>EB House Twin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -218,6 +226,13 @@ ul.tasks, ul.assets, ul.comments, ul.reflist, ul.setlist { list-style: none; mar
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .fieldadd { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 6px; }
 .fieldadd select { width: auto; }
+.attrs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.attr { display: grid; grid-template-columns: minmax(0,1fr) 96px; gap: 6px; padding: 10px; background: var(--bg); border-radius: 10px; }
+.attr .attrname { font-weight: 600; }
+.attr select { width: 100%; }
+.attrval { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; min-width: 0; }
+.attrlink { font-size: .85rem; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.attrtools { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }
 .setlist li { display: flex; gap: 8px; align-items: center; padding: 5px 0; }
 .setlist .used { font-size: .75rem; color: var(--muted); white-space: nowrap; }
 .empty { color: var(--muted); font-size: .88rem; margin: 0; }
@@ -228,6 +243,8 @@ ul.tasks, ul.assets, ul.comments, ul.reflist, ul.setlist { list-style: none; mar
 .lightbox button { position: absolute; top: calc(env(safe-area-inset-top,0px) + 14px); right: calc(env(safe-area-inset-right,0px) + 14px); background: #fff; color: #111; border: 0; border-radius: 999px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
 .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom,0px) + 18px); transform: translateX(-50%); background: var(--ink); color: var(--surface); padding: 10px 16px; border-radius: 10px; font-size: .88rem; z-index: 60; max-width: calc(100% - 32px); }
 .loaderr { color: var(--high); }
+.updbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom,0px) + 16px); z-index: 70;
+  display: flex; gap: 12px; align-items: center; background: var(--ink); color: var(--surface); padding: 8px 8px 8px 14px; border-radius: 12px; font-size: .9rem; max-width: calc(100% - 32px); }
 
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr; }
@@ -236,9 +253,9 @@ ul.tasks, ul.assets, ul.comments, ul.reflist, ul.setlist { list-style: none; mar
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
-
 </head>
 <body>
+
 <div class="app">
   <header class="top">
     <div>
@@ -279,6 +296,7 @@ ul.tasks, ul.assets, ul.comments, ul.reflist, ul.setlist { list-style: none; mar
 
 <div class="lightbox" id="lightbox" hidden><button type="button">Close</button><img id="lbimg" alt="Reference photo"></div>
 <div class="toast" id="toast" hidden></div>
+<div class="updbar" id="updbar" hidden><span>A new version is ready.</span><button type="button" class="primary sm" onclick="location.reload()">Reload</button></div>
 
 <script>
 (function(){
@@ -405,7 +423,7 @@ function indexModel(){
     (L.elements || []).forEach(g => {
       const polys = g.polys.map(flip), big = polys.slice().sort((a,b) => perim(b) - perim(a))[0];
       els[g.id] = {id:g.id, kind:'element', shape:'poly', level:li, category:g.category, name:g.name, type:g.type, revitId:g.revitId,
-        polys, c:centroid(big), bb:bbOf(polys)};
+        polys, c:centroid(big), bb:bbOf(polys), autoAsset: !!g.asset};
     });
     L._walls = (L.walls || []).map(flip); L._open = (L.openings || []).map(flip); L._back = (L.backdrop || []).map(flip);
   });
@@ -451,7 +469,9 @@ function roomBy(name){ return Object.values(els).find(e => e.kind==='room' && e.
 let state, sel = null, back = [], placing = false, draft = null, listMode = 'tasks', assetTab = 'tasks', armed = null, linkOpen = null, settingsOpen = false;
 let fType = 'all', fWho = 'All', fStatus = 'open';
 const isRoom = id => els[id]?.kind === 'room';
-const isAsset = id => isRoom(id) || !!state.assets[id]?.promoted;
+// Rooms are always assets; model items flagged "asset" (fixtures, appliances, equipment) start as assets
+// unless someone removed them; anything else becomes an asset when someone promotes it.
+const isAsset = id => isRoom(id) || (state.assets[id]?.promoted ?? !!els[id]?.autoAsset);
 function A(id){
   const a = state.assets[id] || (state.assets[id] = {});
   a.fields = a.fields || {}; a.refs = a.refs || [];
@@ -465,7 +485,7 @@ const assigneeList = () => [...state.people, 'Anyone'];
 const taskById = id => state.tasks.find(t => t.id === id);
 function assetsOn(li){
   const rooms = roomsOn(li).map(e => e.id).sort((a,b) => nameOf(a).localeCompare(nameOf(b)));
-  const items = Object.keys(state.assets).filter(id => state.assets[id].promoted && els[id]?.level === li).sort((a,b) => nameOf(a).localeCompare(nameOf(b)));
+  const items = Object.values(els).filter(e => e.kind !== 'room' && e.level === li && isAsset(e.id)).map(e => e.id).sort((a,b) => nameOf(a).localeCompare(nameOf(b)));
   return [...rooms, ...items];
 }
 function tasksForAsset(id){
@@ -520,7 +540,7 @@ function seed(){
       {id:uid(), by:'Partner', at:t0-86400000*2, text:'Plunger did not help. Probably needs the trap cleaned out.'},
       {id:uid(), by:'Me', at:t0-86400000, text:'I can pull the trap this weekend. Need a bucket and new washers.'}];
   }
-  return defaults({tasks});
+  return defaults({tasks: [], liveStart: Date.now()});
 }
 function dataURLtoBlob(u){
   const [h, b64] = u.split(','); const mime = (h.match(/data:(.*?);/)||[])[1] || 'image/jpeg';
@@ -555,7 +575,7 @@ function highlightId(){
   return null;
 }
 const multiD = polys => polys.map(pathD).join(' ');
-const promotedCls = id => state.assets[id]?.promoted ? ' isasset' : '';
+const promotedCls = id => isAsset(id) ? ' isasset' : '';
 function renderBase(){
   const L = model.levels[levelIdx], hi = highlightId();
   let h = '';
@@ -823,7 +843,7 @@ function listView(){
     return `<div class="group"><h3>${esc(L.name)}</h3><ul class="assets">${assetsOn(li).map(row).join('')}</ul></div>`;
   }).join('');
   const missing = Object.keys(state.assets).filter(id => state.assets[id].promoted && !els[id]);
-  const total = Object.values(els).filter(e => e.kind==='room').length + Object.keys(state.assets).filter(id => state.assets[id].promoted && els[id]).length;
+  const total = Object.values(els).filter(e => e.kind==='room' || isAsset(e.id)).length;
   return `<div><div class="eyebrow">Asset register</div><h2>${total} assets</h2><p class="meta">Rooms and outdoor areas come in automatically. Tap a door, window, fixture, appliance, gate, or the fence on the plan to make it an asset.</p></div>${seg}${groups}
     ${missing.length ? `<p class="foot">${missing.length} asset(s) are no longer in the model. Their tasks are kept.</p>` : ''}`;
 }
@@ -878,7 +898,7 @@ function taskView(t){
 }
 
 function assetView(id){
-  const e = els[id], room = isRoom(id), a = state.assets[id], promoted = room || a?.promoted;
+  const e = els[id], room = isRoom(id), promoted = isAsset(id);
   const kindLabel = room ? (e.zone ? 'Outdoor area' : 'Room') : promoted ? 'Asset · ' + catOf(id) : 'Model element';
   const facts = room
     ? (e.zone ? `<dl class="facts"><dt>Area</dt><dd>${Math.round(e.area).toLocaleString()} sq ft</dd><dt>Source</dt><dd>Site model</dd></dl>`
@@ -911,13 +931,36 @@ function assetView(id){
         ${defs.map((f,i) => `<label class="f${f.type==='date'?'':' full'}">${esc(f.name)}<input id="af-${i}" type="${f.type==='date'?'date':'text'}" data-af="${esc(f.name)}" value="${esc(vals[f.name]||'')}" autocomplete="off"></label>`).join('')}
         <label class="f full">Notes<textarea id="af-notes" data-af="Notes" rows="3">${esc(vals.Notes||'')}</textarea></label>
       </div>
+      ${attrsSection(id, cat)}
+      <section class="sect"><h3>Standard fields for every ${esc(cat)}</h3>
       <form class="fieldadd" id="fieldform"><label class="vh" for="nf-name">New field name</label><input id="nf-name" placeholder="New field, e.g. Filter size" required autocomplete="off">
         <label class="vh" for="nf-type">Field type</label><select id="nf-type"><option value="text">Text</option><option value="date">Date</option></select><button class="ghost" type="submit">Add</button></form>
-      <p class="hint">New fields are added to every ${esc(cat)}${cat==='Room'?'':' asset'}.</p>`;
+      <p class="hint">Adds the field to every ${esc(cat)}${cat==='Room'?'':' asset'}, like the ones above.</p></section>`;
   } else {
     body = refsSection('asset:'+id, A(id).refs);
   }
   return `${head}${seg}${body}${!room ? `<button type="button" class="textbtn" data-act="unpromote">${armed==='unpromote' ? 'Tap again to remove from assets' : 'Remove from assets'}</button>` : ''}`;
+}
+
+const ATTR_TYPES = [['text','Text'], ['number','Number'], ['date','Date'], ['link','Link']];
+function attrsSection(id, cat){
+  const list = A(id).custom || [];
+  const row = (at, i) => {
+    const inType = at.type === 'number' ? 'number' : at.type === 'date' ? 'date' : 'text';
+    const open = at.type === 'link' && at.value ? `<a class="attrlink" href="${esc(/^https?:\/\//i.test(at.value) ? at.value : 'https://' + at.value)}" target="_blank" rel="noopener">Open</a>` : '';
+    return `<li class="attr">
+      <label class="vh" for="atn-${i}">Attribute name</label><input id="atn-${i}" class="attrname" data-attrname="${i}" value="${esc(at.name)}" autocomplete="off">
+      <label class="vh" for="att-${i}">Type</label><select id="att-${i}" data-attrtype="${i}">${ATTR_TYPES.map(([v,l]) => opt(v, l, at.type)).join('')}</select>
+      <div class="attrval"><label class="vh" for="atv-${i}">Value</label><input id="atv-${i}" type="${inType}" ${at.type==='link'?'inputmode="url" ':''}${at.type==='number'?'step="any" ':''}data-attrval="${i}" value="${esc(at.value||'')}" placeholder="Value" autocomplete="off">${open}</div>
+      <div class="attrtools">
+        <button type="button" class="textbtn" data-act="attrall" data-i="${i}" title="Add this field to every ${esc(cat)}">Use on every ${esc(cat)}</button>
+        <button type="button" class="rdel${armed==='attr:'+at.id?' arm':''}" data-act="delattr" data-i="${i}" aria-label="Remove ${esc(at.name)}">${armed==='attr:'+at.id?'Remove':'×'}</button>
+      </div></li>`;
+  };
+  return `<section class="sect"><h3>Custom attributes <span class="n">${list.length}</span></h3>
+    ${list.length ? `<ul class="attrs">${list.map(row).join('')}</ul>` : '<p class="empty">Anything else worth recording: filter size, paint code, serial on the sticker, warranty phone number…</p>'}
+    <button type="button" class="chipbtn" data-act="addattr">+ Add attribute</button>
+    <p class="hint">Custom attributes belong to this ${isRoom(id) ? 'room' : 'asset'} only. Rename them to whatever makes sense.</p></section>`;
 }
 
 function newView(){
@@ -956,7 +999,7 @@ function settingsView(){
     </section>
     <section class="sect"><h3>This device</h3>
       <p class="hint">Tasks, references, and asset details are stored in this browser until sign-in is added.</p>
-      <button type="button" class="textbtn danger" data-act="cleardata">${armed==='cleardata' ? 'Tap again to erase everything on this device' : 'Erase all data and restore the examples'}</button>
+      <button type="button" class="textbtn danger" data-act="cleardata">${armed==='cleardata' ? 'Tap again to erase everything on this device' : 'Erase all data on this device'}</button>
     </section>`;
 }
 
@@ -1052,14 +1095,24 @@ panel.addEventListener('click', e => {
       startDraft({level:a.level, x:a.c[0] + Math.cos(ang)*r, y:a.c[1] + Math.sin(ang)*r, assetId:sel.id}); break; }
     case 'pin-to-asset': if (cur && els[cur.assetId]){ const a = els[cur.assetId]; cur.x = a.c[0]; cur.y = a.c[1]; cur.z = null; cur.level = a.level; cur.roomId = isRoom(a.id) ? a.id : roomAt(a.level, a.c[0], a.c[1]); setLevel(a.level); save(); queueOverlay(); renderPanel(); toast('Pin moved to ' + nameOf(a.id)); } break;
     case 'deltask': if (armed === 'deltask' && cur){ cur.refs.forEach(rid => { if (state.refs[rid]?.kind !== 'link') dbDel('files', rid); delete state.refs[rid]; }); state.tasks = state.tasks.filter(t => t !== cur); save(); renderSub(); goBack(); toast('Task deleted'); } else { armed = 'deltask'; renderPanel(); } break;
-    case 'unpromote': if (armed === 'unpromote'){ state.assets[sel.id].promoted = false; armed = null; save(); renderBase(); renderPanel(); toast('Removed from assets. Its tasks and details are kept.'); } else { armed = 'unpromote'; renderPanel(); } break;
+    case 'addattr': { const a = A(sel.id); a.custom = a.custom || [];
+      const used = a.custom.map(x => +((x.name.match(/^Attribute (\d+)$/) || [])[1] || 0));
+      a.custom.push({id:uid(), name:'Attribute ' + (Math.max(0, ...used) + 1), type:'text', value:''}); save(); renderPanel();
+      const el = document.getElementById('atn-' + (a.custom.length - 1)); if (el){ el.focus(); el.select(); } break; }
+    case 'delattr': { const a = A(sel.id), at = a.custom[+el.dataset.i];
+      if (armed === 'attr:' + at.id){ a.custom.splice(+el.dataset.i, 1); armed = null; save(); renderPanel(); toast('Attribute removed'); } else { armed = 'attr:' + at.id; renderPanel(); } break; }
+    case 'attrall': { const a = A(sel.id), i = +el.dataset.i, at = a.custom[i], cat = catOf(sel.id);
+      const defs = state.catFields[cat] || (state.catFields[cat] = []);
+      if (!defs.some(d => d.name.toLowerCase() === at.name.toLowerCase())) defs.push({name: at.name, type: at.type === 'date' ? 'date' : 'text'});
+      if (at.value) a.fields[at.name] = at.value; a.custom.splice(i, 1); save(); renderPanel(); toast('"' + at.name + '" added to every ' + cat); break; }
+    case 'unpromote': if (armed === 'unpromote'){ A(sel.id).promoted = false; armed = null; save(); renderBase(); renderPanel(); toast('Removed from assets. Its tasks and details are kept.'); } else { armed = 'unpromote'; renderPanel(); } break;
     case 'viewref': refURL(el.dataset.ref).then(u => { if (u){ $('lbimg').src = u; $('lightbox').hidden = false; } }); break;
     case 'openfile': if (el.getAttribute('href') === '#'){ e.preventDefault(); toast('Still loading that file. Try again.'); } break;
     case 'delref': if (armed === 'ref:' + el.dataset.ref) delRef(el.dataset.owner, el.dataset.ref); else { armed = 'ref:' + el.dataset.ref; renderPanel(); } break;
     case 'linkform': linkOpen = linkOpen === el.dataset.owner ? null : el.dataset.owner; renderPanel(); if (linkOpen) $('l-url')?.focus(); break;
     case 'deltype': state.types.splice(+el.dataset.i, 1); if (!state.types.find(t => t.id === fType)) fType = 'all'; save(); renderFilters(); renderPanel(); queueOverlay(); break;
     case 'delperson': state.people.splice(+el.dataset.i, 1); if (!state.people.includes(state.me)) state.me = state.people[0]; save(); renderFilters(); renderPanel(); break;
-    case 'cleardata': if (armed === 'cleardata'){ (async () => { await dbClear('files'); urlCache.forEach(u => URL.revokeObjectURL(u)); urlCache.clear(); state = seed(); await dbPut('kv','state',state); fType='all'; fWho='All'; fStatus='open'; goHome(); renderAll(); toast('Erased. Examples restored.'); })(); } else { armed = 'cleardata'; renderPanel(); } break;
+    case 'cleardata': if (armed === 'cleardata'){ (async () => { await dbClear('files'); urlCache.forEach(u => URL.revokeObjectURL(u)); urlCache.clear(); state = seed(); await dbPut('kv','state',state); fType='all'; fWho='All'; fStatus='open'; goHome(); renderAll(); toast('Erased. Starting fresh.'); })(); } else { armed = 'cleardata'; renderPanel(); } break;
   }
 });
 
@@ -1079,6 +1132,9 @@ panel.addEventListener('change', e => {
   if (sel?.kind === 'asset'){
     const a = A(sel.id);
     if (el.dataset.af !== undefined){ a.fields[el.dataset.af] = el.value; save(); toast('Saved'); return; }
+    if (el.dataset.attrname !== undefined){ const at = a.custom[+el.dataset.attrname]; at.name = el.value.trim() || at.name; el.value = at.name; save(); return; }
+    if (el.dataset.attrtype !== undefined){ a.custom[+el.dataset.attrtype].type = el.value; save(); renderPanel(); return; }
+    if (el.dataset.attrval !== undefined){ a.custom[+el.dataset.attrval].value = el.value; save(); toast('Saved'); if (a.custom[+el.dataset.attrval].type === 'link') renderPanel(); return; }
     if (el.dataset.aname){ a.name = el.value.trim() || els[sel.id].name; save(); renderBase(); renderPanel(); return; }
     if (el.dataset.acat){ a.category = el.value; save(); renderPanel(); return; }
   }
@@ -1273,7 +1329,7 @@ const V3 = (() => {
   function paint(){
     if (!ready) return;
     const accent = new T.Color(css('--accent') || '#D9602A'), want = new Map(), hi = highlightId();
-    Object.keys(state.assets).forEach(id => { if (state.assets[id].promoted && parts.has(id)) want.set(id, 'tint'); });
+    for (const id of parts.keys()) if (!isRoom(id) && isAsset(id)) want.set(id, 'tint');
     if (hi && parts.has(hi)) want.set(hi, 'sel');
     const dirty = new Set();
     new Set([...lastPaint.keys(), ...want.keys()]).forEach(id => {
@@ -1472,6 +1528,12 @@ $('dimseg').addEventListener('click', e => { const b = e.target.closest('[data-d
   let s = await dbGet('kv', 'state');
   if (!s) s = await migrateV2();
   state = s ? defaults(s) : seed();
+  // Going live: clear the old example tasks once (anything someone edited is kept)
+  if (!state.liveStart){
+    const ex = state.tasks.filter(t => t.example);
+    ex.forEach(t => t.refs.forEach(rid => { if (state.refs[rid]?.kind !== 'link') dbDel('files', rid); delete state.refs[rid]; }));
+    state.tasks = state.tasks.filter(t => !t.example); state.liveStart = Date.now(); save();
+  }
   // Tasks store a level index; if the model's tab order changed (e.g. the Lot tab was added), remap by name
   const names = model.levels.map(l => l.name), oldNames = state.levelNames || ['First Floor', 'Second Floor'];
   if (s && oldNames.join('|') !== names.join('|')){
@@ -1485,6 +1547,15 @@ $('dimseg').addEventListener('click', e => { const b = e.target.closest('[data-d
   renderAll();
   let d0 = '2d'; try { d0 = localStorage.getItem('ebTwin.dim') || '2d'; } catch(e){}
   if (d0 === '3d') setDim('3d');
+  // Installable app: offline cache and "new version" notice (only where sw.js is published)
+  try {
+    if ('serviceWorker' in navigator && location.protocol === 'https:'){
+      const had = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) $('updbar').hidden = false; });
+    }
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  } catch(e){}
 })();
 })();
 </script>
