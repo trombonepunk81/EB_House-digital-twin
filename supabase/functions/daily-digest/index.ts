@@ -128,11 +128,11 @@ export function digestItems(records: any[], names: Record<string, string>, today
   const assets = records.filter(r => r.kind === 'asset' && r.data);
   const open = tasks.filter(t => t.status === 'open');
   const week = addDays(today, 7);
-  const overdue: Item[] = [], due: Item[] = [], coming: Item[] = [];
+  const overdue: Item[] = [], dueToday: Item[] = [], due: Item[] = [], coming: Item[] = [];
   for (const t of open) {
     if (!t.due) continue;
     const it = { title: t.title, due: t.due, who: t.assignee };
-    if (t.due < today) overdue.push(it); else if (t.due <= week) due.push(it);
+    if (t.due < today) overdue.push(it); else if (t.due === today) dueToday.push(it); else if (t.due <= week) due.push(it);
   }
   for (const r of assets) for (const sc of r.data.schedules || []) {
     if (!sc.next || sc.made === sc.next) continue;
@@ -141,8 +141,8 @@ export function digestItems(records: any[], names: Record<string, string>, today
     coming.push({ title: sc.name + ' · ' + (r.data.name || names[r.id] || 'asset'), due: sc.next, note: 'the task appears in the app next time it opens' });
   }
   const by = (a: Item, b: Item) => a.due.localeCompare(b.due);
-  overdue.sort(by); due.sort(by); coming.sort(by);
-  return { overdue, due, coming };
+  overdue.sort(by); dueToday.sort(by); due.sort(by); coming.sort(by);
+  return { overdue, dueToday, due, coming };
 }
 export function renderEmail(d: ReturnType<typeof digestItems>, today: string) {
   const sec = (h: string, list: Item[], color: string) => !list.length ? '' :
@@ -150,12 +150,13 @@ export function renderEmail(d: ReturnType<typeof digestItems>, today: string) {
     list.map(i => `<li><strong>${esc(i.title)}</strong> · ${esc(fmt(i.due))}${i.who ? ' · ' + esc(i.who) : ''}${i.note ? `<br><span style="color:#5d6b63;font-size:13px">${esc(i.note)}</span>` : ''}</li>`).join('') + '</ul>';
   const html = `<div style="max-width:560px;margin:0 auto;padding:8px">
     <p style="margin:0;font:600 13px system-ui,sans-serif;color:#5d6b63">EB House Twin · ${esc(fmt(today))}</p>
-    ${sec('Overdue', d.overdue, '#c8452d')}${sec('Due in the next 7 days', d.due, '#1c2a23')}${sec('Maintenance coming due', d.coming, '#2f6fd1')}
-    <p style="margin:24px 0 0"><a href="${APP}" style="display:inline-block;background:#d9602a;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font:600 14px system-ui,sans-serif">Open the twin</a></p></div>`;
+    ${sec('Overdue', d.overdue, '#c8452d')}${sec('Due today', d.dueToday, '#d9602a')}${sec('Due in the next 7 days', d.due, '#1c2a23')}${sec('Maintenance coming due', d.coming, '#2f6fd1')}
+    <p style="margin:24px 0 8px;font:14px/1.5 system-ui,sans-serif;color:#5d6b63">On your phone, open the EB House Twin icon on your home screen. On a computer, use the button.</p>
+    <p style="margin:0"><a href="${APP}" style="display:inline-block;background:#d9602a;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font:600 14px system-ui,sans-serif">Open in browser</a></p></div>`;
   const line = (i: Item) => `- ${i.title} · ${fmt(i.due)}${i.who ? ' · ' + i.who : ''}`;
-  const text = [d.overdue.length ? 'Overdue\n' + d.overdue.map(line).join('\n') : '', d.due.length ? 'Due in the next 7 days\n' + d.due.map(line).join('\n') : '',
-    d.coming.length ? 'Maintenance coming due\n' + d.coming.map(line).join('\n') : '', 'Open the twin: ' + APP].filter(Boolean).join('\n\n');
-  const parts = [d.overdue.length && d.overdue.length + ' overdue', d.due.length && d.due.length + ' due this week', d.coming.length && d.coming.length + ' maintenance coming up'].filter(Boolean);
+  const text = [d.overdue.length ? 'Overdue\n' + d.overdue.map(line).join('\n') : '', d.dueToday.length ? 'Due today\n' + d.dueToday.map(line).join('\n') : '', d.due.length ? 'Due in the next 7 days\n' + d.due.map(line).join('\n') : '',
+    d.coming.length ? 'Maintenance coming due\n' + d.coming.map(line).join('\n') : '', 'On your phone, open the EB House Twin icon on your home screen. In a browser: ' + APP].filter(Boolean).join('\n\n');
+  const parts = [d.overdue.length && d.overdue.length + ' overdue', d.dueToday.length && d.dueToday.length + ' due today', d.due.length && d.due.length + ' due this week', d.coming.length && d.coming.length + ' maintenance coming up'].filter(Boolean);
   return { html, text, summary: parts.join(', ') };
 }
 
@@ -200,8 +201,8 @@ async function runDigest(opts: { force?: boolean; onlyEmail?: string } = {}) {
   if (mail.summary) {
     const to = opts.onlyEmail ? [opts.onlyEmail] : (members || []).map((m: any) => m.email);
     result.email = await sendEmail(to, 'EB House Twin: ' + mail.summary, mail.html, mail.text);
-    const first = d.overdue[0] || d.due[0] || d.coming[0];
-    result.push = await pushAll({ title: 'EB House Twin', body: mail.summary.charAt(0).toUpperCase() + mail.summary.slice(1) + (first ? '. ' + first.title : ''), url: APP, tag: 'digest-' + today }, opts.onlyEmail);
+    const first = d.overdue[0] || d.dueToday[0] || d.due[0] || d.coming[0];
+    result.push = await pushAll({ title: 'Daily house tasks', body: mail.summary.charAt(0).toUpperCase() + mail.summary.slice(1) + (first ? '. ' + first.title : ''), url: APP, tag: 'digest-' + today }, opts.onlyEmail);
   }
   if (!opts.force) await rest('digest_log', { method: 'POST', body: JSON.stringify({ day: today, summary: result }) });
   return result;
@@ -214,7 +215,7 @@ async function handler(req: Request): Promise<Response> {
     if (action === 'vapid') return json({ publicKey: (await vapidKeys()).publicKey });
     if (action === 'test' || action === 'preview') {
       const email = await caller(req); if (!email) return json({ error: 'Sign in as a household member first.' }, 401);
-      if (action === 'test') return json(await pushAll({ title: 'EB House Twin', body: 'Notifications are working on this device.', url: APP, tag: 'test' }, email));
+      if (action === 'test') return json(await pushAll({ title: 'Test', body: 'Notifications are working on this device.', url: APP, tag: 'test' }, email));
       return json(await runDigest({ force: true, onlyEmail: email }));
     }
     const cron = await secret('cron');
