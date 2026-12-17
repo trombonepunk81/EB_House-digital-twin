@@ -421,6 +421,45 @@ table.grid { border-collapse: separate; border-spacing: 0; font-size: .86rem; mi
   .mapcard { position: static; }
   .map { max-height: 68vh; }
 }
+/* Phone layout ("shell"): Map and Details each fill the screen; a bottom bar switches between them */
+.mbar, .peek { display: none; }
+html.shell .mbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; gap: 8px; background: var(--surface); border-top: 1px solid var(--line);
+  padding: 6px max(12px, env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(12px, env(safe-area-inset-left,0px)); }
+.mbar button { flex: 1; border: 0; background: none; color: var(--muted); font: 600 .8rem var(--display); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px; border-radius: 10px; cursor: pointer; }
+.mbar button[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+html.shell .app { gap: 8px; padding-bottom: calc(80px + env(safe-area-inset-bottom,0px)); }
+html.shell h1 { font-size: 1.25rem; }
+html.shell .filterbar { position: relative; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+html.shell .filterbar::-webkit-scrollbar { display: none; }
+html.shell .filterbar .chips { flex: none; overflow: visible; }
+html.shell .fright { flex-wrap: nowrap; }
+html.shell .toast { top: calc(env(safe-area-inset-top,0px) + 12px); bottom: auto; }
+html.shell .updbar { bottom: calc(env(safe-area-inset-bottom,0px) + 84px); }
+.navrow { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+html.shell.m-map, html.shell.m-map body { overflow: hidden; height: 100%; }
+html.shell.m-map .app { display: flex; flex-direction: column; height: 100dvh; box-sizing: border-box; overflow: hidden; padding-bottom: calc(72px + env(safe-area-inset-bottom,0px)); }
+html.shell.m-map .sub, html.shell.m-map .panel, html.shell.m-map .mapfoot { display: none; }
+html.shell.m-map .mapcard { flex: 1 1 0; min-height: 0; position: relative; top: auto; align-self: stretch; width: auto; padding: 10px; gap: 8px; }
+html.shell.m-map .map { flex: 1 1 0; height: 0; min-height: 0; max-height: none; aspect-ratio: auto !important; }
+html.shell.m-map .stage3d { flex: 1 1 0; height: 0; min-height: 0; }
+html.shell.m-details .mapcard { display: none; }
+html.shell .peek:not([hidden]) { display: grid; }
+.peek { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 5; background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  padding: 12px 12px 12px 14px; box-shadow: 0 8px 28px rgba(0,0,0,.25); grid-template-columns: minmax(0,1fr) auto; gap: 8px 12px; align-items: center; }
+.peek .pkmain { border: 0; background: none; padding: 0; text-align: left; color: inherit; font: inherit; display: flex; flex-direction: column; gap: 3px; min-width: 0; cursor: pointer; }
+.peek .pkeye { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.peek .pktitle { font: 600 1.02rem var(--display); line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.peek .pkmeta { font-size: .82rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.peek .pkmeta .overdue { color: var(--high); font-weight: 600; }
+.peek .pkbtns { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.peek .pkbtns .primary { padding: 10px 14px; white-space: nowrap; }
+.peek .pkrow { display: flex; gap: 6px; }
+.peek .pkrow button { flex: 1; }
+.peek .pkx { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 8px; padding: 7px 10px; font: 600 .8rem var(--body); cursor: pointer; }
+.mapcard.peeking .cut3d { bottom: calc(var(--peekh, 90px) + 6px); }
+.tomap { display: none; }
+html.shell .tomap { display: inline-block; }
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -467,12 +506,17 @@ table.grid { border-collapse: separate; border-spacing: 0; font-size: .86rem; mi
         <button type="button" class="toolbtn" id="cutreset" title="Back to the level's default cut">Reset</button>
       </div>
     </div>
+    <div class="peek" id="peek" hidden></div>
     <div class="mapfoot"><span id="foot-left">Pinch or scroll to zoom · drag to move</span><span id="foot-right">Select a task, then drag its pin to the exact spot</span></div>
   </section>
 
   <aside class="panel" id="panel" aria-live="polite"></aside>
 </div>
 
+<nav class="mbar" id="mbar" aria-label="Switch view">
+  <button type="button" data-m="map" aria-pressed="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg><span>Map</span></button>
+  <button type="button" data-m="details" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg><span id="mbar-l">List</span></button>
+</nav>
 <div class="tableview" id="tableview" role="dialog" aria-label="Table view" hidden>
   <div class="tvbar" id="tv-bar"></div>
   <div class="bulkbar" id="tv-bulk" hidden></div>
@@ -1185,6 +1229,59 @@ function finishDrag(t){
   toast(t.roomId ? 'Pin moved · ' + nameOf(t.roomId) : 'Pin moved');
 }
 
+/* ================= Phone layout: Map and Details screens ================= */
+const shellMQ = matchMedia('(max-width: 900px)');
+let mobileMode = 'map', layoutPref = 'shell';
+try { layoutPref = localStorage.getItem('ebTwin.layout') || 'shell'; } catch(e){}
+const shellOn = () => shellMQ.matches && layoutPref !== 'classic';
+function applyShell(){
+  const on = shellOn(), h = document.documentElement;
+  h.classList.toggle('shell', on); h.classList.toggle('m-map', on && mobileMode === 'map'); h.classList.toggle('m-details', on && mobileMode === 'details');
+  document.querySelectorAll('#mbar [data-m]').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === mobileMode));
+  const l = $('mbar-l'); if (l) l.textContent = !sel ? 'List' : sel.kind === 'settings' ? 'Settings' : sel.kind === 'new' ? 'New task' : 'Details';
+  renderPeek(); requestAnimationFrame(queueOverlay);
+}
+function setMode(m){
+  if (!shellOn()) return;
+  const was = mobileMode; mobileMode = m; applyShell();
+  if (was !== m) scrollTo(0, 0);
+}
+function renderPeek(){
+  const pk = $('peek'); if (!pk || typeof state === 'undefined' || !state) return;
+  const t = sel?.kind === 'task' ? taskById(sel.id) : null, aid = sel?.kind === 'asset' && els[sel.id] ? sel.id : null;
+  const show = shellOn() && mobileMode === 'map' && (t || aid);
+  pk.hidden = !show; pk.closest('.mapcard').classList.toggle('peeking', !!show);
+  if (!show){ pk.innerHTML = ''; return; }
+  let html;
+  if (t){
+    const ty = typeOf(t.typeId), od = t.status === 'open' && t.due && t.due < iso(0);
+    const place = t.assetId ? nameOf(t.assetId) : t.roomId ? nameOf(t.roomId) : 'Pinned on the plan';
+    html = `<button type="button" class="pkmain" data-pk="details"><span class="pkeye"><span class="dot" style="--c:${esc(ty.color)}"></span>${esc(ty.name)}${t.status === 'done' ? ' · Done' : ''}</span>
+        <span class="pktitle">${esc(t.title)}</span>
+        <span class="pkmeta"><span>${esc(place)}</span>${t.due ? `<span class="${od ? 'overdue' : ''}">${od ? 'Overdue · ' : 'Due '}${esc(fmt(t.due))}</span>` : ''}<span class="pri ${esc(t.priority)}">${PRI[t.priority] || ''}</span><span>${esc(t.assignee)}</span></span></button>
+      <div class="pkbtns"><button type="button" class="primary" data-pk="details">Details</button>
+        <div class="pkrow">${VIEW ? '' : `<button type="button" class="pkx" data-pk="done">${t.status === 'done' ? 'Reopen' : 'Done'}</button>`}<button type="button" class="pkx" data-pk="close" aria-label="Close">✕</button></div></div>`;
+  } else {
+    const n = openCount(aid), e = els[aid], promoted = isAsset(aid);
+    html = `<button type="button" class="pkmain" data-pk="details"><span class="pkeye">${esc(promoted ? catOf(aid) : 'Model element')} · ${esc(levelName(e.level))}</span>
+        <span class="pktitle">${esc(nameOf(aid))}</span>
+        <span class="pkmeta">${promoted ? `<span>${n ? n + ' open ' + (n > 1 ? 'tasks' : 'task') : 'No open tasks'}</span>` : `<span>${VIEW ? 'Not tracked as an asset' : 'Tap Details to make it an asset'}</span>`}</span></button>
+      <div class="pkbtns"><button type="button" class="primary" data-pk="details">Details</button><div class="pkrow"><button type="button" class="pkx" data-pk="close" aria-label="Close">✕</button></div></div>`;
+  }
+  pk.innerHTML = html;
+  pk.closest('.mapcard').style.setProperty('--peekh', pk.offsetHeight + 'px');
+}
+$('peek').addEventListener('click', e => {
+  const b = e.target.closest('[data-pk]'); if (!b) return;
+  if (b.dataset.pk === 'details') setMode('details');
+  else if (b.dataset.pk === 'close') goHome();
+  else if (b.dataset.pk === 'done' && !VIEW){ const t = sel?.kind === 'task' && taskById(sel.id); if (!t) return;
+    t.status = t.status === 'open' ? 'done' : 'open'; logTo(t, t.status === 'done' ? 'marked this done' : 'reopened this'); if (t.status === 'done') scheduleDone(t);
+    t.example = false; save(); renderSub(); renderPanel(); queueOverlay(); toast(t.status === 'done' ? 'Marked done' : 'Reopened'); }
+});
+$('mbar').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) setMode(b.dataset.m); });
+shellMQ.addEventListener?.('change', applyShell);
+
 /* ================= Navigation ================= */
 function go(next){
   if (sel && sel.kind !== 'new' && !(next && sel.kind === next.kind && sel.id === next.id)) { back.push(sel); if (back.length > 25) back.shift(); }
@@ -1202,7 +1299,7 @@ function goBack(){
   renderBase(); queueOverlay(); renderPanel();
 }
 function goHome(){ back = []; sel = null; draft = null; armed = null; settingsOpen = false; $('settings-btn').setAttribute('aria-pressed', false); renderBase(); queueOverlay(); renderPanel(); }
-function scrollToPanel(){ if (matchMedia('(max-width: 900px)').matches) panel.scrollIntoView({behavior:'smooth', block:'start'}); }
+function scrollToPanel(){ if (shellOn()){ setMode('details'); return; } if (matchMedia('(max-width: 900px)').matches) panel.scrollIntoView({behavior:'smooth', block:'start'}); }
 function openTask(id, o={}){
   const t = taskById(id); if (!t) return;
   if (!o.keepLevel) setLevel(t.level);
@@ -1210,7 +1307,7 @@ function openTask(id, o={}){
   const r = t.roomId && els[t.roomId];
   if (!o.keepLevel) focusBox(r ? r.bb : {x0:t.x-5, x1:t.x+5, y0:t.y-5, y1:t.y+5}, false);
   if (dim === '3d' && !o.fromPlan) V3.focusTask(t);
-  if (!o.fromPlan) scrollToPanel();
+  if (o.toMap && shellOn()) setMode('map'); else if (!o.fromPlan) scrollToPanel();
 }
 function openAsset(id, o={}){
   const e = els[id]; if (!e){ toast('That asset is no longer in the model.'); return; }
@@ -1218,12 +1315,13 @@ function openAsset(id, o={}){
   assetTab = 'tasks'; go({kind:'asset', id});
   if (!o.keepLevel) focusBox(e.bb, true);
   if (dim === '3d' && !o.fromPlan) V3.focusId(id);
-  if (o.fromPlan) scrollToPanel();
+  if (shellOn()){ if (o.toMap) setMode('map'); else if (!o.fromPlan) setMode('details'); }
+  else if (o.fromPlan) scrollToPanel();
 }
 function startDraft(d){
   placing = false; syncPlacing();
   d.roomId = roomAt(d.level, d.x, d.y);
-  draft = d; if (!d.keepLevel) setLevel(d.level); go({kind:'new'});
+  draft = d; if (!d.keepLevel) setLevel(d.level); go({kind:'new'}); setMode('details');
   setTimeout(() => $('n-title')?.focus(), 30);
 }
 function syncPlacing(){ $('placebar').hidden = !placing; $('place-btn').setAttribute('aria-pressed', placing); svg.classList.toggle('placing', placing); $('stage3d').classList.toggle('placing', placing); }
@@ -1302,7 +1400,7 @@ function taskView(t){
   const comments = t.comments.map(c => c.sys
     ? `<li class="sys">${esc(c.by)} ${esc(c.text)} · ${when(c.at)}</li>`
     : `<li><div class="cby"><b>${esc(c.by)}</b> · ${when(c.at)}</div><p>${esc(c.text)}</p></li>`).join('');
-  return `${backBtn()}
+  return `<div class="navrow">${backBtn()}<button type="button" class="textbtn accent tomap" data-act="tomap">Show on map</button></div>
     <div><div class="eyebrow"><span class="dot" style="--c:${ty.color}"></span>${esc(ty.name)} · ${esc(room)} · ${esc(levelName(t.level))}</div>
       <label class="vh" for="t-title">Task title</label><input class="titleinput" id="t-title" data-tf="title" value="${esc(t.title)}" autocomplete="off">
       ${t.example ? '<p class="hint">This is an example task. Edit or delete it.</p>' : ''}</div>
@@ -1330,7 +1428,7 @@ function assetView(id){
     ? (e.zone ? `<dl class="facts"><dt>Area</dt><dd>${Math.round(e.area).toLocaleString()} sq ft</dd><dt>Source</dt><dd>Site model</dd></dl>`
               : `<dl class="facts"><dt>Area</dt><dd>${Math.round(e.area)} sq ft</dd><dt>Room no.</dt><dd>${esc(e.number)}</dd><dt>ID</dt><dd>${esc(e.id)}</dd></dl>`)
     : `<dl class="facts"><dt>Revit ID</dt><dd>${esc(e.revitId)}</dd><dt>Type</dt><dd>${esc(e.type)}</dd><dt>Revit category</dt><dd>${esc(e.category)}</dd></dl>`;
-  const head = `${backBtn()}<div><div class="eyebrow">${esc(kindLabel)} · ${esc(levelName(e.level))}</div><h2>${esc(nameOf(id))}</h2></div>`;
+  const head = `<div class="navrow">${backBtn()}<button type="button" class="textbtn accent tomap" data-act="tomap">Show on map</button></div><div><div class="eyebrow">${esc(kindLabel)} · ${esc(levelName(e.level))}</div><h2>${esc(nameOf(id))}</h2></div>`;
   if (!promoted){
     return `${head}${facts}<form class="promote" id="promoteForm">
       <p>This ${esc((e.category||'element').toLowerCase())} comes from the model. Make it an asset to track tasks, details, and references on it.</p>
@@ -1590,6 +1688,9 @@ function settingsView(){
     ${syncSection()}
     ${shareSection()}
     ${notifSection()}
+    ${shellMQ.matches ? `<section class="sect"><h3>Phone layout</h3>
+      <div class="seg" role="group" aria-label="Phone layout"><button type="button" data-act="layout" data-v="shell" aria-pressed="${layoutPref !== 'classic'}">Map ⇄ Details</button><button type="button" data-act="layout" data-v="classic" aria-pressed="${layoutPref === 'classic'}">Classic scroll</button></div>
+      <p class="hint">Map ⇄ Details: the plan and the details each fill the screen; switch with the bar at the bottom. Tapping a pin shows a small card first. Classic: everything on one page you scroll.</p></section>` : ''}
     <section class="sect"><h3>This device</h3>
       <p class="hint">${Cloud.on() ? 'This device keeps a copy so the app works offline. Erasing it signs this device out; your synced data stays in the cloud.' : 'Tasks, references, and asset details are stored in this browser until you sign in.'}</p>
       <button type="button" class="textbtn danger" data-act="cleardata">${armed==='cleardata' ? 'Tap again to erase everything on this device' : 'Erase all data on this device'}</button>
@@ -1607,6 +1708,7 @@ function renderPanel(){
   if (sel) h = `<button type="button" class="clearsel" data-act="home" title="Clear selection (Esc)" aria-label="Clear selection and go back to all tasks">✕</button>` + h;
   panel.innerHTML = h; hydrate(panel);
   if (VIEW) panel.querySelectorAll('input, select, textarea, .check').forEach(e => e.disabled = true);
+  applyShell();
 }
 
 function renderFilters(){
@@ -2378,7 +2480,7 @@ const Table = (() => {
       case 'tab': tab = el.dataset.tab; resort = true; openCard = null; stick.clear(); armedDel = false; wrap.scrollTop = 0; render(); break;
       case 'status': tStatus = el.dataset.v; stick.clear(); render(); break;
       case 'sort': { const k = el.dataset.k, s = sort[tab]; sort[tab] = s && s.k === k ? (s.dir > 0 ? {k, dir:-1} : null) : {k, dir:1}; resort = true; render(); break; }
-      case 'open': { const id = el.dataset.id, kind = el.dataset.kind; close(); kind === 't' ? openTask(id) : openAsset(id); break; }
+      case 'open': { const id = el.dataset.id, kind = el.dataset.kind; close(); kind === 't' ? openTask(id, {toMap:true}) : openAsset(id, {toMap:true}); break; }
       case 'viewref': refURL(el.dataset.ref).then(u => { if (u){ $('lbimg').src = u; $('lightbox').hidden = false; } }); break;
       case 'openfile': if (el.getAttribute('href') === '#'){ e.preventDefault(); toast('Still loading that file. Try again.'); } break;
       case 'addtask': addTask(); break;
@@ -2450,7 +2552,7 @@ $('place-cancel').addEventListener('click', () => { placing = false; syncPlacing
 $('zin').addEventListener('click', () => dim === '3d' ? V3.zoom(1.4) : zoomCenter(1.5));
 $('zout').addEventListener('click', () => dim === '3d' ? V3.zoom(1/1.4) : zoomCenter(1/1.5));
 $('zfit').addEventListener('click', () => dim === '3d' ? V3.fit() : animateTo({...fits[levelIdx]}));
-$('settings-btn').addEventListener('click', () => { if (settingsOpen) goBack(); else { shares = null; go({kind:'settings'}); refreshPushState(); loadPrefs(); } });
+$('settings-btn').addEventListener('click', () => { if (settingsOpen && (!shellOn() || mobileMode === 'details')) goBack(); else { shares = null; if (!settingsOpen) go({kind:'settings'}); setMode('details'); refreshPushState(); loadPrefs(); } });
 $('me-select').addEventListener('change', e => { state.me = e.target.value; save(); renderPanel(); toast('You are ' + state.me); });
 $('filterbar').addEventListener('click', e => {
   const t = e.target.closest('[data-ft]'), s = e.target.closest('[data-fs]');
@@ -2462,7 +2564,7 @@ $('filterbar').addEventListener('change', e => { if (e.target.id === 'f-who'){ f
 panel.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'INPUT') return;
   const act = el.dataset.act, li = el.closest('[data-task]'), lt = li && taskById(li.dataset.task);
-  if (VIEW && !['back','home','mode','atab','opentask','gotoasset','viewref','openfile','table'].includes(act)) return;
+  if (VIEW && !['back','home','mode','atab','opentask','gotoasset','viewref','openfile','table','tomap'].includes(act)) return;
   const cur = sel?.kind === 'task' ? taskById(sel.id) : null;
   switch (act){
     case 'back': goBack(); break;
@@ -2474,6 +2576,8 @@ panel.addEventListener('click', e => {
       if (armed === 'sch:' + sc.id){ a.schedules.splice(+el.dataset.i, 1); armed = null; save(); toast('Schedule removed'); } else armed = 'sch:' + sc.id;
       renderPanel(); break; }
     case 'mode': listMode = el.dataset.mode; renderPanel(); break;
+    case 'tomap': if (sel?.kind === 'task') openTask(sel.id, {toMap:true}); else if (sel?.kind === 'asset') openAsset(sel.id, {toMap:true}); else setMode('map'); break;
+    case 'layout': layoutPref = el.dataset.v; try { localStorage.setItem('ebTwin.layout', layoutPref); } catch(err){} mobileMode = 'details'; applyShell(); renderPanel(); toast(layoutPref === 'classic' ? 'Classic layout: scroll between the plan and details' : 'Map and Details now switch with the bar at the bottom'); break;
     case 'table': Table.show(); break;
     case 'atab': assetTab = el.dataset.tab; armed = null; renderPanel(); break;
     case 'opentask': if (lt) openTask(lt.id); break;
