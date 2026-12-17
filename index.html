@@ -364,6 +364,49 @@ table.grid { border-collapse: separate; border-spacing: 0; font-size: .86rem; mi
 .bulkbar .ghost.danger { color: var(--high); }
 .bulkbar .ghost.danger.arm { background: var(--high); color: #fff; border-color: var(--high); }
 .bulkbar .textbtn { color: var(--surface); }
+/* Phones: the table becomes a list of cards */
+.tchead { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.tcards { display: flex; flex-direction: column; }
+.tcard { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 6px 12px; align-items: center; padding: 12px; border-bottom: 1px solid var(--line); }
+.tcard.nochk { grid-template-columns: minmax(0,1fr) auto; }
+.tcard.sel { background: var(--accent-soft); }
+.tcard.addcard { display: block; background: var(--bg); border-bottom: 0; }
+.tcchk { width: 22px; height: 22px; accent-color: var(--accent); margin: 0; }
+.tcmain { border: 0; background: none; padding: 2px 0; text-align: left; color: inherit; font: inherit; display: flex; flex-direction: column; gap: 3px; min-width: 0; cursor: pointer; }
+.tctitle { font-weight: 600; font-size: 1rem; line-height: 1.3; overflow-wrap: anywhere; }
+.tcard.isdone .tctitle { text-decoration: line-through; color: var(--muted); }
+.tcplace { font-size: .86rem; color: var(--ink); opacity: .85; }
+.tcmeta { font-size: .8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; }
+.tcmeta .dot { vertical-align: 0; margin-right: 3px; }
+.tcmeta .overdue { color: var(--high); font-weight: 600; }
+.tcnote { font-size: .8rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.tcopen { border: 1px solid var(--line); background: var(--surface); color: var(--accent); font: 600 .9rem var(--display); border-radius: 10px; padding: 10px 14px; cursor: pointer; }
+.tcthumbs { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; }
+.tcthumbs .tthumb { width: 48px; height: 48px; }
+.tcedit { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; padding-top: 6px; }
+.tcedit .full { grid-column: 1 / -1; }
+.tcedit .cell { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 8px 10px; font-size: 16px; width: 100%; color: var(--ink); }
+.tcedit textarea.cell { resize: vertical; min-height: 60px; }
+.tcedit .every2 { display: flex; gap: 6px; } .tcedit .every2 input { width: 4.5em; flex: none; }
+.tcedit .primary { width: 100%; }
+.tcedit .trefs { flex-wrap: wrap; } .tcedit .tthumb { width: 56px; height: 56px; }
+.viewonly .tcedit .cell:disabled { opacity: 1; color: var(--ink); -webkit-text-fill-color: var(--ink); background: transparent; border-color: transparent; padding-left: 0; appearance: none; -webkit-appearance: none; }
+.viewonly .tcedit input[type="date"]:disabled::-webkit-calendar-picker-indicator { display: none; }
+.tvmore { position: relative; }
+.tvmore summary { list-style: none; cursor: pointer; }
+.tvmore summary::-webkit-details-marker { display: none; }
+.tvmenu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 6; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 6px; display: grid; gap: 2px; min-width: 190px; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+.tvmenu button { text-align: left; border: 0; background: none; color: var(--ink); font: 500 .95rem var(--body); padding: 10px 12px; border-radius: 6px; cursor: pointer; }
+.tvmenu button:hover { background: var(--bg); }
+@media (max-width: 700px){
+  .tableview { gap: 8px; }
+  .tvbar { gap: 8px; }
+  .tvbar > .seg:first-of-type { flex: 1 1 100%; }
+  .tvsearch { flex: 1 1 140px; width: auto; min-width: 0; font-size: 16px; }
+  .tvbar .tvcat { flex: 1 1 140px; font-size: 16px; }
+  .tvhint { display: none; }
+  .tvwrap { border-radius: 10px; }
+}
 .tvmodal { position: fixed; inset: 0; z-index: 45; background: rgba(8,12,10,.55); display: grid; place-items: center; padding: 20px; }
 .tvdlg { background: var(--surface); border-radius: 14px; padding: 18px 20px; max-width: 680px; width: 100%; max-height: 85vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
 .tvdlg h2 { font-family: var(--display); font-size: 1.2rem; margin: 0; overflow-wrap: anywhere; }
@@ -1738,7 +1781,19 @@ const Table = (() => {
   const root = $('tableview'), wrap = $('tv-wrap');
   let isOpen = false, tab = 'tasks', q = '', tStatus = 'open', aCat = 'all', resort = true, pending = false, preview = null, armedDel = false;
   const sort = {tasks:null, assets:null, scheds:null}, order = {tasks:[], assets:[], scheds:[]}, picked = {tasks:new Set(), scheds:new Set()}, undo = [];
-  let visible = [];
+  let visible = [], openCard = null;
+  const NARROW = matchMedia('(max-width: 700px)'), narrow = () => NARROW.matches;
+  NARROW.addEventListener?.('change', () => { if (isOpen){ openCard = null; render(); } });
+  const SORTS = {tasks:[['due','Due date'], ['priority','Priority'], ['title','Task name'], ['assetId','Where'], ['assignee','Who'], ['typeId','Type']],
+    assets:[['name','Name'], ['category','Category'], ['level','Level'], ['open','Open tasks']], scheds:[['next','Next due'], ['name','What'], ['asset','Asset'], ['last','Last done']]};
+  const fl = (label, inner, full) => `<label class="f${full ? ' full' : ''}">${esc(label)}${inner}</label>`;
+  function thumbs(ids){
+    const ph = (ids || []).map(i => state.refs[i]).filter(r => r?.kind === 'photo'); if (!ph.length) return '';
+    return `<div class="tcthumbs">${ph.slice(0, 5).map(r => `<button type="button" class="tthumb" data-tact="viewref" data-ref="${esc(r.id)}" aria-label="View photo ${esc(r.name)}"><img alt="" ${urlCache.has(r.id) ? `src="${urlCache.get(r.id)}"` : `data-src-ref="${esc(r.id)}"`}></button>`).join('')}${ph.length > 5 ? `<span class="tmore">+${ph.length - 5}</span>` : ''}</div>`;
+  }
+  const cardHead = (n, word, allOn, pick) => `<div class="tchead">${pick && !VIEW ? `<label class="chk"><input type="checkbox" data-pickall="1"${allOn ? ' checked' : ''}> Select all</label>` : '<span></span>'}<span class="hint">${n} ${word}${n === 1 ? '' : 's'}</span></div>`;
+  const pickBox = (id, P, label) => VIEW ? '' : `<input type="checkbox" class="tcchk" data-pick="${esc(id)}" aria-label="Select ${esc(label)}"${P.has(id) ? ' checked' : ''}>`;
+  const cardMain = (key, inner) => `<button type="button" class="tcmain" data-tact="card" data-key="${esc(key)}" aria-expanded="${openCard === key}">${inner}</button>`;
   const stick = new Set();                              // tasks edited here stay on screen even if they no longer match the status filter
   const newTask = {title:'', typeId:'', assignee:'', due:'', priority:'med', assetId:''};
   const newSched = {assetId:'', name:'', every:'3', unit:'months', lead:'14', last:'', next:''};
@@ -1922,6 +1977,33 @@ const Table = (() => {
       <td>${assetSel(nt.assetId, `data-nt="assetId" data-cell="new|assetId" aria-label="New task asset"`, `<option value=""${nt.assetId ? '' : ' selected'}>Pick asset or room…</option>`)}</td>
       <td colspan="3" class="ro">The pin goes on the asset</td>
       <td><button type="button" class="primary sm" data-tact="addtask">Add</button></td></tr>`;
+    if (narrow()){
+      const card = t => {
+        const c = 't|' + t.id + '|', ty = typeOf(t.typeId), od = t.status === 'open' && t.due && t.due < today, key = 't:' + t.id, ex = openCard === key, nr = t.refs.length;
+        const types = state.types.map(x => [x.id, x.name]); if (!state.types.some(x => x.id === t.typeId)) types.unshift([t.typeId, ty.name]);
+        const people = who.some(p => p[0] === t.assignee) ? who : [[t.assignee, t.assignee], ...who];
+        const place = t.assetId ? nameOf(t.assetId) : t.roomId ? 'Pinned in ' + nameOf(t.roomId) : 'Pinned on the plan';
+        return `<div class="tcard${P.has(t.id) ? ' sel' : ''}${t.status === 'done' ? ' isdone' : ''}${VIEW ? ' nochk' : ''}" data-kind="t" data-id="${esc(t.id)}">
+          ${pickBox(t.id, P, t.title)}
+          ${cardMain(key, `<span class="tctitle">${esc(t.title)}</span><span class="tcplace">${esc(place)} · ${esc(levelName(t.level))}</span>
+            <span class="tcmeta"><span><span class="dot" style="--c:${esc(ty.color)}"></span>${esc(ty.name)}</span><span class="pri ${esc(t.priority)}">${PRI[t.priority] || ''}</span><span>${esc(t.assignee)}</span>${t.due ? `<span class="${od ? 'overdue' : ''}">${od ? 'Overdue · ' : 'Due '}${esc(fmt(t.due))}</span>` : ''}${nr ? `<span>${nr} ${nr > 1 ? 'refs' : 'ref'}</span>` : ''}</span>`)}
+          <button type="button" class="tcopen" data-tact="open" data-kind="t" data-id="${esc(t.id)}">Open</button>
+          ${ex ? `<div class="tcedit">${fl('Task', `<input class="cell" data-k="title" data-cell="${esc(c)}title" value="${esc(t.title)}" autocomplete="off">`, 1)}
+            ${fl('Type', selCell(`data-k="typeId" data-cell="${esc(c)}typeId"`, types, t.typeId))}${fl('Status', selCell(`data-k="status" data-cell="${esc(c)}status"`, [['open','Open'], ['done','Done']], t.status))}
+            ${fl('Who', selCell(`data-k="assignee" data-cell="${esc(c)}assignee"`, people, t.assignee))}${fl('Priority', selCell(`data-k="priority" data-cell="${esc(c)}priority"`, [['high','High'], ['med','Medium'], ['low','Low']], t.priority))}
+            ${fl('Due', `<input class="cell${od ? ' overdue' : ''}" type="date" data-k="due" data-cell="${esc(c)}due" value="${esc(t.due || '')}">`)}${fl('Level', `<span class="cell" style="display:block;border-color:transparent;background:transparent;padding-left:0;font-weight:400">${esc(levelName(t.level))}</span>`)}
+            ${fl('Asset', assetSel(t.assetId, `data-k="assetId" data-cell="${esc(c)}assetId"`, t.assetId ? '<option value="">No asset (keep the pin)</option>' : `<option value="" selected>— ${esc(place)}</option>`), 1)}
+            <div class="full">${refsCell('task:' + t.id, t.refs)}</div></div>` : thumbs(t.refs)}
+        </div>`;
+      };
+      const addc = VIEW ? '' : `<div class="tcard addcard"><div class="tcedit">
+        ${fl('New task', `<input class="cell" data-nt="title" data-cell="new|title" value="${esc(nt.title)}" placeholder="What needs doing?" autocomplete="off">`, 1)}
+        ${fl('Asset or room (where the pin goes)', assetSel(nt.assetId, `data-nt="assetId" data-cell="new|assetId"`, `<option value=""${nt.assetId ? '' : ' selected'}>Pick…</option>`), 1)}
+        ${fl('Due', `<input class="cell" type="date" data-nt="due" data-cell="new|due" value="${esc(nt.due)}">`)}${fl('Priority', selCell(`data-nt="priority" data-cell="new|priority"`, [['high','High'], ['med','Medium'], ['low','Low']], nt.priority))}
+        ${fl('Type', selCell(`data-nt="typeId" data-cell="new|typeId"`, state.types.map(x => [x.id, x.name]), nt.typeId))}${fl('Who', selCell(`data-nt="assignee" data-cell="new|assignee"`, who, nt.assignee))}
+        <button type="button" class="primary full" data-tact="addtask">Add task</button></div></div>`;
+      return `${cardHead(list.length, 'task', allOn, true)}<div class="tcards">${list.map(card).join('')}${list.length ? '' : `<p class="empty" style="padding:14px">${q ? 'No tasks match the search.' : 'No ' + (tStatus === 'all' ? '' : tStatus + ' ') + 'tasks.'}</p>`}${addc}</div>`;
+    }
     return `<table class="grid"><thead><tr><th class="chkc"><input type="checkbox" data-pickall="1" aria-label="Select all shown"${allOn ? ' checked' : ''}></th>${TCOLS.map(c => th('tasks', c)).join('')}</tr></thead>
       <tbody>${list.map(row).join('')}${list.length ? '' : `<tr><td></td><td colspan="11" class="ro">${q ? 'No tasks match the search.' : 'No ' + (tStatus === 'all' ? '' : tStatus + ' ') + 'tasks.'}</td></tr>`}${add}</tbody></table>`;
   }
@@ -1949,6 +2031,22 @@ const Table = (() => {
         <td>${refsCell('asset:' + id, state.assets[id]?.refs || [])}</td>
         <td><button type="button" class="topen" data-tact="open" data-kind="a" data-id="${esc(id)}">Open</button></td></tr>`;
     };
+    if (narrow()){
+      const card = id => {
+        const key = 'a:' + id, ex = openCard === key, room = isRoom(id), cat = catOf(id), n = openCount(id), ns = state.assets[id]?.schedules?.length || 0, c = 'a|' + id + '|';
+        const fdefs = (state.catFields[cat] || []).filter(f => f.name.toLowerCase() !== 'notes'), filled = fdefs.filter(f => fv(id, f.name)), notes = fv(id, 'Notes'), refs = state.assets[id]?.refs || [];
+        const fields = (VIEW ? filled : fdefs).map(f => fl(f.name, `<input class="cell" type="${f.type === 'date' ? 'date' : 'text'}" data-k="f:${esc(f.name)}" data-cell="${esc(c)}f:${esc(f.name)}" value="${esc(fv(id, f.name))}" autocomplete="off">`, f.type !== 'date')).join('');
+        const meta = [n && `${n} open ${n > 1 ? 'tasks' : 'task'}`, ns && `${ns} schedule${ns > 1 ? 's' : ''}`, filled.length && `${filled.length} detail${filled.length > 1 ? 's' : ''}`, refs.length && `${refs.length} ${refs.length > 1 ? 'refs' : 'ref'}`].filter(Boolean);
+        return `<div class="tcard nochk" data-kind="a" data-id="${esc(id)}">
+          ${cardMain(key, `<span class="tctitle">${esc(nameOf(id))}</span><span class="tcplace">${esc(cat)} · ${esc(levelName(els[id].level))}</span>${meta.length ? `<span class="tcmeta">${meta.map(m => `<span>${esc(m)}</span>`).join('')}</span>` : ''}${notes && !ex ? `<span class="tcnote">${esc(notes)}</span>` : ''}`)}
+          <button type="button" class="tcopen" data-tact="open" data-kind="a" data-id="${esc(id)}">Open</button>
+          ${ex ? `<div class="tcedit">${room ? '' : fl('Name', `<input class="cell" data-k="name" data-cell="${esc(c)}name" value="${esc(nameOf(id))}" autocomplete="off">`, 1) + fl('Category', selCell(`data-k="category" data-cell="${esc(c)}category"`, cats.some(x => x[0] === cat) ? cats : [[cat, cat], ...cats], cat), 1)}
+            ${fields}${VIEW && !notes ? '' : fl('Notes', `<textarea class="cell" rows="3" data-k="f:Notes" data-cell="${esc(c)}f:Notes">${esc(notes)}</textarea>`, 1)}
+            ${VIEW && !filled.length && !notes ? '<p class="hint full">No details filled in yet.</p>' : ''}<div class="full">${refsCell('asset:' + id, refs)}</div></div>` : thumbs(refs)}
+        </div>`;
+      };
+      return `${cardHead(list.length, 'asset', false, false)}<div class="tcards">${list.map(card).join('') || '<p class="empty" style="padding:14px">No assets match.</p>'}</div>`;
+    }
     return `<table class="grid"><thead><tr>${cols.map(c => th('assets', c)).join('')}</tr></thead><tbody>${list.map(row).join('')}${list.length ? '' : `<tr><td colspan="${cols.length}" class="ro">No assets match.</td></tr>`}</tbody></table>`;
   }
 
@@ -1984,6 +2082,30 @@ const Table = (() => {
       <td><input class="cell" type="date" data-ns="next" data-cell="news|next" value="${esc(ns.next)}" aria-label="Next due"></td>
       <td class="ro">Next due fills in from last done</td>
       <td><button type="button" class="primary sm" data-tact="addsched">Add</button></td></tr>`;
+    if (narrow()){
+      const unitTxt = sc => { const u = sc.unit || 'months'; return +sc.every === 1 ? u.replace(/s$/, '') : u; };
+      const card = ({aid, sc}) => {
+        const key = 's:' + sc.id, ex = openCard === key, c = 's|' + sc.id + '|', late = sc.next && sc.next < today;
+        return `<div class="tcard${P.has(sc.id) ? ' sel' : ''}${VIEW ? ' nochk' : ''}" data-kind="s" data-id="${esc(aid)}" data-sid="${esc(sc.id)}">
+          ${pickBox(sc.id, P, sc.name)}
+          ${cardMain(key, `<span class="tctitle">${esc(sc.name)}</span><span class="tcplace">${esc(L.get(aid))}</span>
+            <span class="tcmeta"><span>${sc.every ? 'Every ' + esc(sc.every) + ' ' + esc(unitTxt(sc)) : 'No fixed interval'}</span>${sc.next ? `<span class="${late ? 'overdue' : ''}">${late ? 'Overdue · ' : 'Next '}${esc(fmtDay(sc.next))}</span>` : '<span>No next date</span>'}${sc.last ? `<span>Last ${esc(fmtDay(sc.last))}</span>` : ''}</span>`)}
+          <button type="button" class="tcopen" data-tact="open" data-kind="a" data-id="${esc(aid)}">Open</button>
+          ${ex ? `<div class="tcedit">${fl('What', `<input class="cell" data-k="name" data-cell="${esc(c)}name" value="${esc(sc.name)}" autocomplete="off">`, 1)}
+            ${fl('Repeats every', `<span class="every2"><input class="cell" type="number" min="1" step="1" inputmode="numeric" placeholder="—" data-k="every" data-cell="${esc(c)}every" value="${esc(sc.every || '')}">${selCell(`data-k="unit" data-cell="${esc(c)}unit" aria-label="Unit"`, SCHED_UNITS, sc.unit || 'months')}</span>`, 1)}
+            ${fl('Last done', `<input class="cell" type="date" data-k="last" data-cell="${esc(c)}last" value="${esc(sc.last || '')}">`)}${fl('Next due', `<input class="cell${late ? ' overdue' : ''}" type="date" data-k="next" data-cell="${esc(c)}next" value="${esc(sc.next || '')}">`)}
+            ${fl('Remind (days before)', `<input class="cell" type="number" min="0" step="1" inputmode="numeric" data-k="lead" data-cell="${esc(c)}lead" value="${esc(sc.lead ?? 14)}">`)}
+            <p class="hint full">${esc(schedStatus(sc))}</p></div>` : ''}
+        </div>`;
+      };
+      const addc = VIEW ? '' : `<div class="tcard addcard"><div class="tcedit">
+        ${fl('New schedule for', assetSel(ns.assetId, `data-ns="assetId" data-cell="news|assetId"`, `<option value=""${ns.assetId ? '' : ' selected'}>Pick asset…</option>`), 1)}
+        ${fl('What', `<input class="cell" data-ns="name" data-cell="news|name" value="${esc(ns.name)}" placeholder="e.g. Replace air filter" autocomplete="off">`, 1)}
+        ${fl('Repeats every', `<span class="every2"><input class="cell" type="number" min="1" step="1" inputmode="numeric" placeholder="—" data-ns="every" data-cell="news|every" value="${esc(ns.every)}">${selCell(`data-ns="unit" data-cell="news|unit" aria-label="Unit"`, SCHED_UNITS, ns.unit)}</span>`, 1)}
+        ${fl('Last done', `<input class="cell" type="date" data-ns="last" data-cell="news|last" value="${esc(ns.last)}">`)}${fl('Next due', `<input class="cell" type="date" data-ns="next" data-cell="news|next" value="${esc(ns.next)}">`)}
+        <button type="button" class="primary full" data-tact="addsched">Add schedule</button></div></div>`;
+      return `${cardHead(list.length, 'schedule', allOn, true)}<div class="tcards">${list.map(card).join('')}${list.length ? '' : `<p class="empty" style="padding:14px">${q ? 'No schedules match.' : 'No schedules yet.'}</p>`}${addc}</div>`;
+    }
     return `<table class="grid"><thead><tr><th class="chkc"><input type="checkbox" data-pickall="1" aria-label="Select all shown"${allOn ? ' checked' : ''}></th>${cols.map(c => th('scheds', c)).join('')}</tr></thead>
       <tbody>${list.map(row).join('')}${list.length ? '' : `<tr><td></td><td colspan="8" class="ro">${q ? 'No schedules match.' : 'No schedules yet. Add one below.'}</td></tr>`}${add}</tbody></table>`;
   }
@@ -1996,10 +2118,11 @@ const Table = (() => {
       <label class="vh" for="tv-q">Search</label><input id="tv-q" class="tvsearch" data-cell="tv|q" type="search" placeholder="Search…" value="${esc(q)}" autocomplete="off">
       ${tab === 'tasks' ? `<div class="seg" role="group" aria-label="Status">${[['open','Open'], ['done','Done'], ['all','All']].map(([v, l]) => `<button type="button" data-tact="status" data-v="${v}" aria-pressed="${tStatus === v}">${l}</button>`).join('')}</div>` : ''}
       ${tab === 'assets' ? `<label class="vh" for="tv-cat">Category</label><select id="tv-cat" class="tvcat" data-cell="tv|cat">${opt('all', 'All categories', aCat)}${cats.map(c => opt(c, c, aCat)).join('')}</select>` : ''}
+      ${narrow() ? `<label class="vh" for="tv-sort">Sort</label><select id="tv-sort" class="tvcat" data-cell="tv|sort">${opt('', 'Sort: usual order', sort[tab]?.k || '')}${SORTS[tab].map(([k, l]) => opt(k, 'Sort: ' + l, sort[tab]?.k || '')).join('')}</select>` : ''}
       <span class="grow"></span>
       ${undo.length ? '<button type="button" class="ghost" data-tact="undo" title="Undo the last change made in the table">Undo</button>' : ''}
-      <button type="button" class="ghost" data-tact="export">Export to Excel</button>
-      <button type="button" class="ghost" data-tact="importpick">Import from Excel</button>
+      ${narrow() ? `<details class="tvmore"><summary class="ghost">Excel</summary><div class="tvmenu"><button type="button" data-tact="export">Export to Excel</button>${VIEW ? '' : '<button type="button" data-tact="importpick">Import from Excel</button>'}</div></details>`
+        : '<button type="button" class="ghost" data-tact="export">Export to Excel</button><button type="button" class="ghost" data-tact="importpick">Import from Excel</button>'}
       <button type="button" class="iconbtn" data-tact="close" aria-label="Close table" title="Close (Esc)">✕</button>`;
   }
   function bulkHtml(){
@@ -2247,10 +2370,12 @@ const Table = (() => {
   /* ---- events ---- */
   root.addEventListener('click', e => {
     const el = e.target.closest('[data-tact]'); if (!el || el.tagName === 'INPUT') return;
-    if (VIEW && !['close','tab','status','sort','open','viewref','openfile','export','cancelimport'].includes(el.dataset.tact)) return;
+    if (VIEW && !['close','tab','status','sort','open','viewref','openfile','export','cancelimport','card'].includes(el.dataset.tact)) return;
+    el.closest('details')?.removeAttribute('open');
     switch (el.dataset.tact){
       case 'close': close(); break;
-      case 'tab': tab = el.dataset.tab; resort = true; stick.clear(); armedDel = false; wrap.scrollTop = 0; render(); break;
+      case 'card': openCard = openCard === el.dataset.key ? null : el.dataset.key; render(); break;
+      case 'tab': tab = el.dataset.tab; resort = true; openCard = null; stick.clear(); armedDel = false; wrap.scrollTop = 0; render(); break;
       case 'status': tStatus = el.dataset.v; stick.clear(); render(); break;
       case 'sort': { const k = el.dataset.k, s = sort[tab]; sort[tab] = s && s.k === k ? (s.dir > 0 ? {k, dir:-1} : null) : {k, dir:1}; resort = true; render(); break; }
       case 'open': { const id = el.dataset.id, kind = el.dataset.kind; close(); kind === 't' ? openTask(id) : openAsset(id); break; }
@@ -2279,7 +2404,8 @@ const Table = (() => {
   });
   root.addEventListener('change', e => {
     const el = e.target, d = el.dataset;
-    if (VIEW && el.id !== 'tv-cat') return;
+    if (VIEW && el.id !== 'tv-cat' && el.id !== 'tv-sort') return;
+    if (el.id === 'tv-sort'){ sort[tab] = el.value ? {k: el.value, dir: 1} : null; resort = true; render(); return; }
     if (d.tact === 'addfile'){ const f = el.files?.[0]; if (f) addFile(d.owner, f); return; }
     if (d.tact === 'import'){ const f = el.files?.[0]; el.value = ''; if (f) importFile(f); return; }
     if (d.nt){ newTask[d.nt] = el.value; return; }
@@ -2288,7 +2414,7 @@ const Table = (() => {
     if (d.pickall){ const P = picked[tab]; visible.forEach(id => el.checked ? P.add(id) : P.delete(id)); armedDel = false; render(); return; }
     if (el.id === 'tv-cat'){ aCat = el.value; resort = true; render(); return; }
     if (d.bulk){ if (el.value) bulkTasks(d.bulk, el.value); return; }
-    const row = el.closest('tr[data-kind]'); if (!row || !d.k) return;
+    const row = el.closest('tr[data-kind], .tcard[data-kind]'); if (!row || !d.k) return;
     const before = snapStr(), {kind, id, sid} = row.dataset; let ok = false;
     if (kind === 't'){ const t = taskById(id); if (t){ ok = setTask(t, d.k, el.value); stick.add(id); } }
     else if (kind === 'a') ok = setAsset(id, d.k, el.value);
@@ -2301,7 +2427,7 @@ const Table = (() => {
     if (el.dataset.nt === 'title'){ e.preventDefault(); newTask.title = el.value; addTask(); return; }
     if (el.dataset.ns === 'name'){ e.preventDefault(); newSched.name = el.value; addSched(); return; }
     if (el.tagName === 'INPUT' && el.classList.contains('cell')){                 // Enter moves down a row, Shift+Enter up, like a spreadsheet
-      e.preventDefault(); const td = el.closest('td'), tr = td.parentElement, i = [...tr.children].indexOf(td);
+      e.preventDefault(); const td = el.closest('td'); if (!td){ el.blur(); return; } const tr = td.parentElement, i = [...tr.children].indexOf(td);
       const next = e.shiftKey ? tr.previousElementSibling : tr.nextElementSibling, target = next?.children[i]?.querySelector('.cell');
       if (target) target.focus(); else el.blur();
     }
