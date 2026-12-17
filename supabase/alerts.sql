@@ -32,6 +32,10 @@ create table if not exists public.digest_log (day date primary key, sent_at time
 alter table public.digest_log enable row level security;
 revoke all on public.digest_log from anon, authenticated;
 
+-- The digest function runs as the server role
+grant select, insert, update, delete on public.app_secrets, public.digest_log, public.push_subs to service_role;
+grant select on public.records, public.members to service_role;
+
 -- Hourly call; the function only sends during the 8 AM Eastern hour, once a day (handles daylight saving)
 create extension if not exists pg_cron;
 create extension if not exists pg_net;

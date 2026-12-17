@@ -592,7 +592,11 @@ const Cloud = (() => {
     setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 60000);
     if (on()) sync();
   }
-  return {init, queue, sync, sendCode, verify, signOut, forget, fetchFile, on: () => on(), email: () => sess?.email, status: () => status, err: () => lastErr};
+  async function fn(action, opt = {}){             // call the daily-digest function as the signed-in member
+    const r = await api('/functions/v1/daily-digest?action=' + action, {method: opt.method || 'POST', headers:{'Content-Type':'application/json'}, body: opt.method === 'GET' ? undefined : '{}'});
+    return r.json();
+  }
+  return {init, queue, sync, sendCode, verify, signOut, forget, fetchFile, api, fn, on: () => on(), email: () => sess?.email, status: () => status, err: () => lastErr};
 })();
 
 const urlCache = new Map();
@@ -1263,6 +1267,51 @@ function newView(){
 }
 
 let signinEmail = '', codeSent = false;
+
+/* ---------- Notifications (push) ---------- */
+let pushState = 'checking', pushBusy = false;
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+async function refreshPushState(){
+  let st;
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) st = isIOS && !standalone ? 'install' : 'unsupported';
+  else if (Notification.permission === 'denied') st = 'denied';
+  else { const reg = await navigator.serviceWorker.getRegistration().catch(() => null); st = (reg && await reg.pushManager.getSubscription().catch(() => null)) ? 'on' : 'off'; }
+  if (st !== pushState){ pushState = st; if (sel?.kind === 'settings') renderPanel(); }
+}
+const b64uBytes = s => { s = s.replace(/-/g,'+').replace(/_/g,'/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+function deviceName(){ const u = navigator.userAgent; return (/iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || isIOS ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows PC' : 'Browser') + (standalone ? ' app' : ''); }
+async function enablePush(){
+  const perm = await Notification.requestPermission();                       // must be the first await: it needs the tap
+  if (perm !== 'granted') throw new Error(perm === 'denied' ? 'Notifications are blocked for this app. Allow them in your device settings.' : 'Notifications were not turned on.');
+  const reg = await navigator.serviceWorker.ready;
+  const {publicKey, error} = await Cloud.fn('vapid', {method:'GET'}); if (!publicKey) throw new Error(error || 'Could not reach the notification service.');
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64uBytes(publicKey)});
+  await Cloud.api('/rest/v1/push_subs?on_conflict=endpoint', {method:'POST', headers:{'Content-Type':'application/json', Prefer:'resolution=merge-duplicates,return=minimal'},
+    body: JSON.stringify({endpoint: sub.endpoint, sub: sub.toJSON(), device: deviceName()})});
+}
+async function disablePush(){
+  const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription();
+  if (sub){ try { await Cloud.api('/rest/v1/push_subs?endpoint=eq.' + encodeURIComponent(sub.endpoint), {method:'DELETE'}); } catch(e){} await sub.unsubscribe(); }
+}
+function notifSection(){
+  if (!Cloud.on()) return '';
+  const msg = {
+    checking: 'Checking this device…',
+    install: 'On iPhone and iPad, notifications work in the home-screen app. In Safari, tap Share, then Add to Home Screen, open the app from its icon, and turn them on here.',
+    unsupported: "This browser can't receive notifications. The daily email still comes.",
+    denied: 'Notifications are blocked for this app. Allow them in your device or browser settings, then come back here.',
+    on: 'On for this device.', off: 'Off for this device.'}[pushState];
+  return `<section class="sect" id="notif-sect"><h3>Notifications</h3>
+    <p class="hint">Every day at 8 AM Eastern, if anything is overdue, due within a week, or a maintenance schedule is coming due, you get an email and a notification on each device that has them turned on.</p>
+    <p class="hint"><strong>${esc(msg)}</strong></p>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+      ${pushState === 'off' ? `<button type="button" class="primary" data-act="pushon"${pushBusy?' disabled':''}>Turn on notifications</button>` : ''}
+      ${pushState === 'on' ? `<button type="button" class="ghost" data-act="pushtest"${pushBusy?' disabled':''}>Send a test</button><button type="button" class="textbtn" data-act="pushoff">Turn off on this device</button>` : ''}
+      <button type="button" class="textbtn" data-act="digestnow"${pushBusy?' disabled':''}>Email me today's digest now</button>
+    </div></section>`;
+}
 function syncSection(){
   if (location.protocol !== 'https:' || location.hostname.endsWith('claude.ai') || location.hostname.endsWith('claudeusercontent.com'))
     return `<section class="sect" id="sync-sect"><h3>Sync</h3><p class="hint">Sign-in and sync work on the published site (trombonepunk81.github.io), not in this preview.</p></section>`;
@@ -1297,6 +1346,7 @@ function settingsView(){
       <form class="fieldadd" id="personform" style="grid-template-columns:minmax(0,1fr) auto"><label class="vh" for="np-name">New person</label><input id="np-name" placeholder="Add a person" required autocomplete="off"><button class="ghost" type="submit">Add</button></form>
     </section>
     ${syncSection()}
+    ${notifSection()}
     <section class="sect"><h3>This device</h3>
       <p class="hint">${Cloud.on() ? 'This device keeps a copy so the app works offline. Erasing it signs this device out; your synced data stays in the cloud.' : 'Tasks, references, and asset details are stored in this browser until you sign in.'}</p>
       <button type="button" class="textbtn danger" data-act="cleardata">${armed==='cleardata' ? 'Tap again to erase everything on this device' : 'Erase all data on this device'}</button>
@@ -1372,7 +1422,7 @@ $('place-cancel').addEventListener('click', () => { placing = false; syncPlacing
 $('zin').addEventListener('click', () => dim === '3d' ? V3.zoom(1.4) : zoomCenter(1.5));
 $('zout').addEventListener('click', () => dim === '3d' ? V3.zoom(1/1.4) : zoomCenter(1/1.5));
 $('zfit').addEventListener('click', () => dim === '3d' ? V3.fit() : animateTo({...fits[levelIdx]}));
-$('settings-btn').addEventListener('click', () => { if (settingsOpen) goBack(); else go({kind:'settings'}); });
+$('settings-btn').addEventListener('click', () => { if (settingsOpen) goBack(); else { go({kind:'settings'}); refreshPushState(); } });
 $('me-select').addEventListener('change', e => { state.me = e.target.value; save(); renderPanel(); toast('You are ' + state.me); });
 $('filterbar').addEventListener('click', e => {
   const t = e.target.closest('[data-ft]'), s = e.target.closest('[data-fs]');
@@ -1421,6 +1471,13 @@ panel.addEventListener('click', e => {
     case 'deltype': state.types.splice(+el.dataset.i, 1); if (!state.types.find(t => t.id === fType)) fType = 'all'; save(); renderFilters(); renderPanel(); queueOverlay(); break;
     case 'delperson': state.people.splice(+el.dataset.i, 1); if (!state.people.includes(state.me)) state.me = state.people[0]; save(); renderFilters(); renderPanel(); break;
     case 'syncnow': Cloud.sync(); break;
+    case 'pushon': pushBusy = true; renderPanel(); enablePush().then(() => toast('Notifications on for this device'), err => toast(err.message))
+      .finally(() => { pushBusy = false; refreshPushState().then(renderPanel); }); break;
+    case 'pushoff': disablePush().then(() => toast('Notifications off for this device')).finally(() => refreshPushState().then(renderPanel)); break;
+    case 'pushtest': pushBusy = true; renderPanel(); Cloud.fn('test').then(r => toast(r.error || (r.sent ? 'Test sent to ' + r.sent + (r.sent === 1 ? ' device' : ' devices') : 'No devices are signed up yet')), err => toast(err.message))
+      .finally(() => { pushBusy = false; renderPanel(); }); break;
+    case 'digestnow': pushBusy = true; renderPanel(); Cloud.fn('preview').then(r => toast(r.error || (r.email?.ok ? 'Digest sent: ' + r.summary : r.summary === 'nothing due' ? 'Nothing due this week, so no digest today' : 'Email failed: ' + (r.email?.error || 'unknown'))), err => toast(err.message))
+      .finally(() => { pushBusy = false; renderPanel(); }); break;
     case 'signout': Cloud.signOut().then(() => { renderPanel(); toast('Signed out on this device'); }); break;
     case 'cleardata': if (armed === 'cleardata'){ (async () => { await Cloud.forget(); await dbClear('files'); urlCache.forEach(u => URL.revokeObjectURL(u)); urlCache.clear(); state = seed(); await dbPut('kv','state',state); fType='all'; fWho='All'; fStatus='open'; goHome(); renderAll(); toast('Erased. Starting fresh.'); })(); } else { armed = 'cleardata'; renderPanel(); } break;
   }
@@ -1907,8 +1964,9 @@ $('dimseg').addEventListener('click', e => { const b = e.target.closest('[data-d
   runSchedules();
   renderAll();
   Cloud.init();
+  refreshPushState();
   setInterval(() => { if (runSchedules()){ renderSub(); renderBase(); queueOverlay(); renderPanel(); } }, 3600000);
-  $('syncchip').addEventListener('click', () => { if (sel?.kind !== 'settings') go({kind:'settings'}); scrollToPanel(); requestAnimationFrame(() => $('sync-sect')?.scrollIntoView({block:'nearest', behavior:'smooth'})); });
+  $('syncchip').addEventListener('click', () => { if (sel?.kind !== 'settings') go({kind:'settings'}); refreshPushState(); scrollToPanel(); requestAnimationFrame(() => $('sync-sect')?.scrollIntoView({block:'nearest', behavior:'smooth'})); });
   let d0 = '2d'; try { d0 = localStorage.getItem('ebTwin.dim') || '2d'; } catch(e){}
   if (d0 === '3d') setDim('3d');
   // Installable app: offline cache and "new version" notice (only where sw.js is published)

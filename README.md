@@ -55,3 +55,10 @@ Signed-in devices sync through Supabase (project `eyiltflydxskkclwdzix`):
 To add someone: run `insert into public.members (email, name) values ('them@example.com', 'Name');` in the SQL Editor, then invite them under Authentication > Users.
 
 Sync only runs on the published site. The key in `index.html` is the publishable key, which is meant to be public; never put the secret key in this repo.
+
+## Daily digest and notifications
+Every day at 8 AM Eastern, if anything is overdue, due within 7 days, or a maintenance schedule has reached its reminder date, members get an email and a push notification on each device that turned them on (Settings > Notifications).
+- `supabase/functions/daily-digest/index.ts`: the Supabase Edge Function (one file, no imports). It also serves the app's notification key and the "Send a test" / "Email me today's digest now" buttons.
+- `supabase/alerts.sql`: device list, server-only tables, and the hourly pg_cron job that calls the function (it only sends in the 8 AM Eastern hour, once a day).
+- Needs the `RESEND_API_KEY` secret under Edge Functions > Secrets. The function's "Verify JWT" setting is off; it checks a database-held secret for the hourly call and member sign-in for the buttons.
+- iPhone/iPad: notifications only work in the home-screen app (iOS 16.4 or later).
