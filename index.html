@@ -288,6 +288,67 @@ ul.tasks, ul.assets, ul.comments, ul.reflist, ul.setlist { list-style: none; mar
 .updbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom,0px) + 16px); z-index: 70;
   display: flex; gap: 12px; align-items: center; background: var(--ink); color: var(--surface); padding: 8px 8px 8px 14px; border-radius: 12px; font-size: .9rem; max-width: calc(100% - 32px); }
 
+/* Table view: full-screen grid for editing many tasks, assets and schedules at once */
+html.tvopen { overflow: hidden; }
+.tableview { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: flex; flex-direction: column; gap: 10px;
+  padding: calc(env(safe-area-inset-top,0px) + 12px) max(16px, env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 12px) max(16px, env(safe-area-inset-left,0px)); }
+.tvbar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.tvbar h2 { font-family: var(--display); font-size: 1.3rem; margin: 0 6px 0 0; }
+.tvbar .grow { flex: 1 1 0; }
+@media (max-width: 700px){ .tvbar h2 { order: -2; } .tvbar [data-tact="close"] { order: -1; margin-left: auto; } .tvbar .grow { display: none; } }
+.tvbar .seg .n { font-size: .78rem; opacity: .7; }
+.tvsearch { width: 220px; padding: 6px 10px; font-size: 15px; }
+.tvcat { width: auto; max-width: 100%; padding: 6px 8px; font-size: 15px; }
+.tvhint { margin: 0; color: var(--muted); font-size: .8rem; }
+.tvwrap { flex: 1; min-height: 0; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+table.grid { border-collapse: separate; border-spacing: 0; font-size: .86rem; min-width: 100%; }
+.grid th { position: sticky; top: 0; z-index: 2; background: var(--surface); text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--line); white-space: nowrap;
+  font: 600 .7rem var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.grid th .sorth { border: 0; background: none; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
+.grid th .sorth:hover, .grid th[aria-sort] .sorth { color: var(--ink); }
+.grid td { border-bottom: 1px solid var(--line); padding: 2px 3px; vertical-align: middle; }
+.grid td + td { border-left: 1px solid var(--bg); }
+.grid tbody tr:hover td { background: var(--bg); }
+.grid tbody tr.sel td { background: var(--accent-soft); }
+.grid tr.isdone .cell[data-k="title"] { text-decoration: line-through; color: var(--muted); }
+.grid .cell { border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 5px 6px; font-size: 14px; width: 100%; color: var(--ink); }
+.grid .cell:hover { border-color: var(--line); }
+.grid .cell:focus { border-color: var(--accent); background: var(--surface); outline: none; }
+.grid .cell.overdue { color: var(--high); font-weight: 600; }
+.grid textarea.cell { resize: vertical; height: 32px; min-height: 32px; line-height: 1.3; display: block; }
+.grid td.ro { color: var(--muted); padding: 2px 8px; white-space: nowrap; }
+.grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.grid .chkc { width: 34px; text-align: center; }
+.grid .chkc input { width: 18px; height: 18px; accent-color: var(--accent); }
+.grid .every2 { display: flex; gap: 2px; }
+.grid .every2 input { width: 4.2em; flex: none; }
+.grid tr.addrow td { background: var(--bg); border-bottom: 0; }
+.grid tr.addrow .cell { border-color: var(--line); background: var(--surface); }
+.trefs { display: flex; gap: 4px; align-items: center; }
+.tthumb { width: 34px; height: 34px; border-radius: 6px; border: 1px solid var(--line); padding: 0; overflow: hidden; cursor: zoom-in; background: var(--bg); flex: none; }
+.tthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tfile { font: 500 .7rem var(--mono); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; color: var(--ink); text-decoration: none; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+.tfile:hover { border-color: var(--accent); color: var(--accent); }
+.tmore { font-size: .75rem; color: var(--muted); }
+.tadd { width: 28px; height: 28px; border: 1.5px dashed var(--line); border-radius: 6px; display: grid; place-items: center; color: var(--muted); cursor: pointer; flex: none; font-weight: 600; }
+.tadd:hover { border-color: var(--accent); color: var(--accent); }
+.topen { border: 0; background: none; color: var(--accent); font: 600 .8rem var(--body); cursor: pointer; white-space: nowrap; padding: 4px 8px; }
+.bulkbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; background: var(--ink); color: var(--surface); padding: 8px 12px; border-radius: 10px; font-size: .85rem; }
+.bulkbar select, .bulkbar input { width: auto; padding: 5px 8px; font-size: 14px; }
+.bulkbar .bgrp { display: inline-flex; gap: 6px; align-items: center; }
+.bulkbar .ghost { padding: 5px 10px; }
+.bulkbar .ghost.danger { color: var(--high); }
+.bulkbar .ghost.danger.arm { background: var(--high); color: #fff; border-color: var(--high); }
+.bulkbar .textbtn { color: var(--surface); }
+.tvmodal { position: fixed; inset: 0; z-index: 45; background: rgba(8,12,10,.55); display: grid; place-items: center; padding: 20px; }
+.tvdlg { background: var(--surface); border-radius: 14px; padding: 18px 20px; max-width: 680px; width: 100%; max-height: 85vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.tvdlg h2 { font-family: var(--display); font-size: 1.2rem; margin: 0; overflow-wrap: anywhere; }
+.tvdlg ul { margin: 0; padding-left: 20px; }
+.tvdlg .tvlines { font-size: .84rem; max-height: 300px; overflow: auto; }
+.tvdlg .tvprob { background: var(--warn-soft); border-radius: 8px; padding: 8px 12px; font-size: .84rem; }
+.tvdlg .tvbtns { display: flex; gap: 10px; }
+.tvdlg summary { cursor: pointer; font-weight: 600; font-size: .88rem; }
+
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr; }
   .mapcard { position: static; }
@@ -307,6 +368,7 @@ ul.tasks, ul.assets, ul.comments, ul.reflist, ul.setlist { list-style: none; mar
     <div class="me">
       <button type="button" class="syncchip" id="syncchip" hidden>Sign in to sync</button>
       <label for="me-select">You are</label><select id="me-select"></select>
+      <button type="button" class="iconbtn" id="table-btn" aria-label="Table view" title="Table view: edit many tasks, assets and schedules at once"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg></button>
       <button type="button" class="iconbtn" id="settings-btn" aria-label="Settings" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
   </header>
@@ -343,6 +405,14 @@ ul.tasks, ul.assets, ul.comments, ul.reflist, ul.setlist { list-style: none; mar
   <aside class="panel" id="panel" aria-live="polite"></aside>
 </div>
 
+<div class="tableview" id="tableview" role="dialog" aria-label="Table view" hidden>
+  <div class="tvbar" id="tv-bar"></div>
+  <div class="bulkbar" id="tv-bulk" hidden></div>
+  <p class="tvhint" id="tv-hint" hidden></p>
+  <div class="tvwrap" id="tv-wrap"></div>
+  <input type="file" class="vh" id="tv-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-tact="import" tabindex="-1" aria-hidden="true">
+  <div class="tvmodal" id="tv-modal" hidden></div>
+</div>
 <div class="lightbox" id="lightbox" hidden><button type="button">Close</button><img id="lbimg" alt="Reference photo"></div>
 <div class="toast" id="toast" hidden></div>
 <div class="updbar" id="updbar" hidden><span>A new version is ready.</span><button type="button" class="primary sm" onclick="location.reload()">Reload</button></div>
@@ -1101,6 +1171,7 @@ function listView(){
     const label = fStatus === 'open' ? 'Open tasks' : fStatus === 'done' ? 'Done tasks' : 'All tasks';
     const byLevel = model.levels.map((L,li) => ({L, li, items:list.filter(t => t.level === li)})).filter(g => g.items.length);
     return `<div><div class="eyebrow">Whole house</div><h2>${label} <span class="n" style="font-size:1rem;color:var(--muted)">${list.length}</span></h2></div>${seg}
+      <button type="button" class="textbtn accent" data-act="table">Edit many at once in the table view (with Excel export)</button>
       ${byLevel.length ? byLevel.map(g => `<div class="group"><h3>${esc(g.L.name)}</h3><ul class="tasks">${g.items.map(t => taskRow(t)).join('')}</ul></div>`).join('')
         : '<p class="empty">No tasks match these filters. Use + Task to drop one on the plan, or tap a room.</p>'}
       <p class="foot">${Cloud.on() ? 'Synced across your signed-in devices.' : 'Saved on this device only. Sign in to sync with your other devices.'}</p>`;
@@ -1431,7 +1502,7 @@ function renderSub(){
   const rooms = Object.values(els).filter(e => e.kind==='room' && !e.zone).length, open = state.tasks.filter(t => t.status==='open').length;
   $('subline').textContent = `${rooms} rooms across ${model.levels.filter(l => l.kind !== 'site').length} levels, plus the lot · ${open} open tasks`;
 }
-function renderAll(){ renderFilters(); renderSub(); renderTabs(); renderBase(); setVB(); queueOverlay(); renderPanel(); }
+function renderAll(){ renderFilters(); renderSub(); renderTabs(); renderBase(); setVB(); queueOverlay(); renderPanel(); Table.refresh(); }
 
 /* ================= References ================= */
 function ownerRefs(owner){
@@ -1459,17 +1530,714 @@ async function addFile(owner, file){
   state.refs[id] = {id, kind: isImg ? 'photo' : 'file', name: file.name || (isImg ? 'Photo' : 'File'), mime: blob.type, size: blob.size, added: Date.now(), by: state.me};
   list.push(id);
   if (owner.startsWith('task:')){ const t = taskById(owner.slice(5)); logTo(t, isImg ? 'added a photo' : 'added ' + state.refs[id].name); t.example = false; }
-  save(); renderPanel(); toast(isImg ? 'Photo added' : 'File added');
+  save(); renderPanel(); Table.refresh(true); toast(isImg ? 'Photo added' : 'File added');
 }
 async function delRef(owner, rid){
   const list = ownerRefs(owner); if (!list) return;
   const i = list.indexOf(rid); if (i >= 0) list.splice(i, 1);
   if (state.refs[rid]?.kind !== 'link') await dbDel('files', rid);
   if (urlCache.has(rid)){ URL.revokeObjectURL(urlCache.get(rid)); urlCache.delete(rid); }
-  delete state.refs[rid]; armed = null; save(); renderPanel(); toast('Reference removed');
+  delete state.refs[rid]; armed = null; save(); renderPanel(); Table.refresh(true); toast('Reference removed');
 }
 
+/* ================= Excel files (.xlsx): small writer and reader, no library ================= */
+const XL = (() => {
+  const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', RNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const PNS = 'http://schemas.openxmlformats.org/package/2006/relationships', te = new TextEncoder();
+  let crcT;
+  function crc32(u){
+    if (!crcT){ crcT = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcT[n] = c >>> 0; } }
+    let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = crcT[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function zip(files){                                  // stored (uncompressed) zip
+    const parts = [], central = []; let off = 0;
+    for (const f of files){
+      const name = te.encode(f.name), data = te.encode(f.text), crc = crc32(data), n = data.length;
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(12, 33, true);
+      h.setUint32(14, crc, true); h.setUint32(18, n, true); h.setUint32(22, n, true); h.setUint16(26, name.length, true);
+      parts.push(new Uint8Array(h.buffer), name, data);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(14, 33, true);
+      c.setUint32(16, crc, true); c.setUint32(20, n, true); c.setUint32(24, n, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+      central.push(new Uint8Array(c.buffer), name);
+      off += 30 + name.length + n;
+    }
+    const size = central.reduce((s, p) => s + p.length, 0), e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
+    return new Blob([...parts, ...central, new Uint8Array(e.buffer)], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  }
+  async function unzip(buf){
+    const dv = new DataView(buf), u8 = new Uint8Array(buf), dec = new TextDecoder(), out = {};
+    let e = buf.byteLength - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error('it is not an Excel (.xlsx) file');
+    let p = dv.getUint32(e + 16, true);
+    for (let i = 0, n = dv.getUint16(e + 10, true); i < n; i++){
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), loc = dv.getUint32(p + 42, true);
+      const name = dec.decode(u8.subarray(p + 46, p + 46 + nl)), start = loc + 30 + dv.getUint16(loc + 26, true) + dv.getUint16(loc + 28, true);
+      out[name] = {method, raw: u8.subarray(start, start + csize)};
+      p += 46 + nl + xl + cl;
+    }
+    return async name => {
+      const f = out[name]; if (!f) return null;
+      let d = f.raw;
+      if (f.method === 8) d = new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      else if (f.method !== 0) throw new Error('it uses a compression this app cannot read');
+      return dec.decode(d);
+    };
+  }
+  const x = s => String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const col = i => { let s = ''; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
+  const serial = d => Date.UTC(+d.slice(0,4), +d.slice(5,7) - 1, +d.slice(8,10)) / 86400000 + 25569;
+  const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  // Styles: 0 normal, 1 date, 2 header, 3 read-only (gray), 4 read-only date, 5 not used for this item (shaded)
+  const STYLES = HEAD + `<styleSheet xmlns="${NS}"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/></numFmts>
+<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF7F7F7F"/><name val="Calibri"/></font></fonts>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE3EEDB"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF0F0F0"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="2" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  // sheet = {name, cols:[{h, w, date, ro, list, hidden}], rows:[[value | {v, ro, na}]], filter, hidden}
+  function sheetXml(sh, first){
+    const cols = sh.cols, n = sh.rows.length + 1, last = col(cols.length - 1);
+    const cell = (v, ci, ri) => {
+      const c = cols[ci] || {}, o = v !== null && typeof v === 'object' ? v : {v}, ro = c.ro || o.ro, r = col(ci) + ri, val = o.v;
+      if (o.na) return `<c r="${r}" s="5"/>`;
+      if (val === '' || val == null) return '';
+      if (c.date && /^\d{4}-\d\d-\d\d$/.test(val)) return `<c r="${r}" s="${ro ? 4 : 1}"><v>${serial(val)}</v></c>`;
+      if (typeof val === 'number' && isFinite(val)) return `<c r="${r}"${ro ? ' s="3"' : ''}><v>${val}</v></c>`;
+      return `<c r="${r}" t="inlineStr"${ro ? ' s="3"' : ''}><is><t xml:space="preserve">${x(val)}</t></is></c>`;
+    };
+    const rows = [`<row r="1">${cols.map((c, i) => `<c r="${col(i)}1" t="inlineStr" s="2"><is><t>${x(c.h)}</t></is></c>`).join('')}</row>`]
+      .concat(sh.rows.map((row, i) => `<row r="${i + 2}">${row.map((v, ci) => cell(v, ci, i + 2)).join('')}</row>`));
+    const dv = cols.map((c, i) => c.list ? `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorStyle="warning" sqref="${col(i)}2:${col(i)}${n + 500}"><formula1>${x(c.list)}</formula1></dataValidation>` : '').filter(Boolean);
+    return HEAD + `<worksheet xmlns="${NS}" xmlns:r="${RNS}"><sheetViews><sheetView workbookViewId="0"${first ? ' tabSelected="1"' : ''}><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
+      + `<sheetFormatPr defaultRowHeight="15"/><cols>${cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.w || 14}" customWidth="1"${c.hidden ? ' hidden="1"' : ''}/>`).join('')}</cols>`
+      + `<sheetData>${rows.join('')}</sheetData>${sh.filter ? `<autoFilter ref="A1:${last}${n}"/>` : ''}${dv.length ? `<dataValidations count="${dv.length}">${dv.join('')}</dataValidations>` : ''}</worksheet>`;
+  }
+  function write(sheets){
+    const files = [], N = sheets.length;
+    files.push({name:'[Content_Types].xml', text: HEAD + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`});
+    files.push({name:'_rels/.rels', text: HEAD + `<Relationships xmlns="${PNS}"><Relationship Id="rId1" Type="${RNS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`});
+    const names = sheets.map((s, i) => s.filter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${x(s.name)}'!$A$1:$${col(s.cols.length - 1)}$${s.rows.length + 1}</definedName>` : '').join('');
+    files.push({name:'xl/workbook.xml', text: HEAD + `<workbook xmlns="${NS}" xmlns:r="${RNS}"><bookViews><workbookView activeTab="0"/></bookViews><sheets>${sheets.map((s, i) => `<sheet name="${x(s.name)}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`).join('')}</sheets>${names ? `<definedNames>${names}</definedNames>` : ''}</workbook>`});
+    files.push({name:'xl/_rels/workbook.xml.rels', text: HEAD + `<Relationships xmlns="${PNS}">${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="${RNS}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${N + 1}" Type="${RNS}/styles" Target="styles.xml"/></Relationships>`});
+    files.push({name:'xl/styles.xml', text: STYLES});
+    sheets.forEach((s, i) => files.push({name:`xl/worksheets/sheet${i + 1}.xml`, text: sheetXml(s, i === 0)}));
+    return zip(files);
+  }
+  async function read(buf){                          // -> {sheet name: rows (arrays of cell values)}
+    const get = await unzip(buf), P = new DOMParser(), doc = s => P.parseFromString(s, 'application/xml');
+    const tags = (d, n) => Array.from(d.getElementsByTagNameNS('*', n));
+    const wbx = await get('xl/workbook.xml'); if (!wbx) throw new Error('it has no workbook inside');
+    const rels = {}; tags(doc(await get('xl/_rels/workbook.xml.rels') || '<r/>'), 'Relationship').forEach(r => rels[r.getAttribute('Id')] = r.getAttribute('Target'));
+    const sst = await get('xl/sharedStrings.xml');
+    const ss = sst ? tags(doc(sst), 'si').map(si => tags(si, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join('')) : [];
+    const colIdx = s => s.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+    const out = {};
+    for (const sh of tags(doc(wbx), 'sheet')){
+      const rid = sh.getAttributeNS(RNS, 'id') || sh.getAttribute('r:id'), t = rels[rid]; if (!t) continue;
+      const xml = await get(t.startsWith('/') ? t.slice(1) : 'xl/' + t.replace(/^\.\//, '')); if (!xml) continue;
+      const rows = [];
+      tags(doc(xml), 'row').forEach(rw => {
+        const ri = rw.getAttribute('r') ? +rw.getAttribute('r') - 1 : rows.length, row = []; let ci = 0;
+        Array.from(rw.children).filter(c => c.localName === 'c').forEach(c => {
+          const ref = c.getAttribute('r'); if (ref) ci = colIdx(ref.replace(/\d+/g, ''));
+          const ty = c.getAttribute('t'), v = tags(c, 'v')[0]?.textContent;
+          row[ci++] = ty === 's' ? (ss[+v] ?? '') : ty === 'inlineStr' ? tags(c, 't').map(z => z.textContent).join('')
+            : ty === 'b' ? v === '1' : ty === 'str' || ty === 'e' ? (v ?? '') : v == null || v === '' ? '' : +v;
+        });
+        rows[ri] = row;
+      });
+      out[sh.getAttribute('name')] = rows;
+    }
+    return out;
+  }
+  return {write, read, col};
+})();
+
+/* ================= Table view: spreadsheet-style editing, photos, Excel round trip ================= */
+const Table = (() => {
+  const root = $('tableview'), wrap = $('tv-wrap');
+  let isOpen = false, tab = 'tasks', q = '', tStatus = 'open', aCat = 'all', resort = true, pending = false, preview = null, armedDel = false;
+  const sort = {tasks:null, assets:null, scheds:null}, order = {tasks:[], assets:[], scheds:[]}, picked = {tasks:new Set(), scheds:new Set()}, undo = [];
+  let visible = [];
+  const stick = new Set();                              // tasks edited here stay on screen even if they no longer match the status filter
+  const newTask = {title:'', typeId:'', assignee:'', due:'', priority:'med', assetId:''};
+  const newSched = {assetId:'', name:'', every:'3', unit:'months', lead:'14', last:'', next:''};
+  const PRI_IN = {high:'high', h:'high', medium:'med', med:'med', m:'med', low:'low', l:'low'};
+  const str = v => v == null ? '' : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(v).replace(/\r\n?/g, '\n').trim();
+  const pad = n => String(n).padStart(2, '0');
+  const ymd = (y, m, d) => (y > 1900 && y < 2200 && m >= 1 && m <= 12 && d >= 1 && d <= 31) ? y + '-' + pad(m) + '-' + pad(d) : null;
+  function parseDay(v){                                  // Excel serial, 2027-01-05, 1/5/2027, 1/5/27 -> 'YYYY-MM-DD'; '' = empty; null = not a date
+    if (v === '' || v == null) return '';
+    if (typeof v === 'number') return v >= 1 && v < 2958466 ? new Date(Math.round((Math.floor(v) - 25569) * 86400000)).toISOString().slice(0, 10) : null;
+    const s = str(v); if (!s) return '';
+    let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return ymd(+m[1], +m[2], +m[3]);
+    m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/); if (m){ let y = +m[3]; if (y < 100) y += 2000; return ymd(y, +m[1], +m[2]); }
+    const d = new Date(s); return isNaN(d) ? null : ymd(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  }
+  const allAssets = () => model.levels.flatMap((L, li) => assetsOn(li));
+  function labels(){                                      // unique, readable name for each asset (used in menus and Excel)
+    const ids = allAssets(), m = new Map(), count = {}, seen = {};
+    ids.forEach(id => { const n = nameOf(id); count[n] = (count[n] || 0) + 1; });
+    ids.forEach(id => { let l = nameOf(id); if (count[l] > 1) l += ' (' + levelName(els[id].level) + ')'; if (seen[l]) l += ' ' + (++seen[l]); else seen[l] = 1; m.set(id, l); });
+    return m;
+  }
+  const schedList = () => allAssets().flatMap(aid => (state.assets[aid]?.schedules || []).map(sc => ({aid, sc})));
+  function schedStatus(sc){
+    const today = iso(0), r = remindOn(sc), open = state.tasks.find(t => t.sched?.id === sc.id && t.status === 'open');
+    return (sc.next && sc.next < today ? 'Overdue. ' : '') + (!sc.next ? (sc.every ? 'Enter when it was last done to start it.' : 'Enter the next due date to start it.')
+      : open ? 'Task is open, due ' + fmtDay(sc.next) + '.' : today >= r ? 'Task created for ' + fmtDay(sc.next) + '.' : 'Task appears ' + fmtDay(r) + '.');
+  }
+
+  /* ---- changes ---- */
+  const snapStr = () => JSON.stringify({tasks: state.tasks, assets: state.assets});
+  function keep(before){ undo.push(before); if (undo.length > 40) undo.shift(); }
+  function changed(){ save(); runSchedules(); renderSub(); renderBase(); queueOverlay(); renderPanel(); setTimeout(render, 0); }
+  function undoLast(){ const s = undo.pop(); if (!s) return; const o = JSON.parse(s); state.tasks = o.tasks; state.assets = o.assets; changed(); toast('Undone'); }
+  function placeAt(t, aid){                              // pin the task on its asset, fanned out a little so pins don't stack
+    const a = els[aid]; if (!a) return;
+    const n = state.tasks.filter(x => x !== t && x.assetId === aid).length, ang = n * 2.4, r = isRoom(aid) ? 1.6 + (n % 3) : n ? 0.8 : 0;
+    t.level = a.level; t.x = a.c[0] + Math.cos(ang) * r; t.y = a.c[1] + Math.sin(ang) * r; t.z = null;
+    t.roomId = isRoom(aid) ? aid : roomAt(a.level, t.x, t.y);
+  }
+  function setTask(t, k, v){
+    const before = t[k];
+    if (k === 'title'){ v = String(v).trim(); if (!v || v === t.title) return false; t.title = v; }
+    else if (k === 'assetId'){ v = v || null; if (v === (t.assetId || null) || (v && !els[v])) return false; t.assetId = v; if (v) placeAt(t, v);
+      logTo(t, v ? 'attached this to ' + nameOf(v) : 'detached this from ' + nameOf(before)); }
+    else { if (v === (before ?? '')) return false; t[k] = v;
+      if (k === 'status'){ logTo(t, v === 'done' ? 'marked this done' : 'reopened this'); if (v === 'done' && before !== 'done') scheduleDone(t); }
+      if (k === 'assignee') logTo(t, 'assigned this to ' + v); }
+    t.example = false; return true;
+  }
+  function makeTask(f){
+    const t = {id:uid(), title:f.title, typeId: state.types.some(x => x.id === f.typeId) ? f.typeId : state.types[0].id, assetId:f.assetId, level:0, x:0, y:0, z:null, roomId:null,
+      status: f.status || 'open', assignee: f.assignee || state.me, due: f.due || '', priority: f.priority || 'med', created:Date.now(), by:state.me, refs:[], comments:[]};
+    placeAt(t, f.assetId); logTo(t, 'created this'); state.tasks.push(t); return t;
+  }
+  function setAsset(id, k, v){
+    if (k === 'name'){ v = String(v).trim(); if (isRoom(id) || !v || v === nameOf(id)) return false; A(id).name = v; return true; }
+    if (k === 'category'){ if (isRoom(id) || !v || v === catOf(id)) return false; A(id).category = v; return true; }
+    if (k.startsWith('f:')){ const f = k.slice(2), cur = state.assets[id]?.fields?.[f] || ''; if (cur === v) return false; A(id).fields[f] = v; return true; }
+    return false;
+  }
+  function setSched(sc, k, v){
+    const old = JSON.stringify(sc);
+    if (k === 'name'){ v = String(v).trim(); if (v) sc.name = v; }
+    else if (k === 'every') sc.every = v === '' || v == null ? null : Math.max(1, Math.round(+v) || 1);
+    else if (k === 'lead') sc.lead = Math.max(0, Math.round(+v || 0));
+    else sc[k] = v;
+    if ((k === 'last' || k === 'every' || k === 'unit') && sc.every && sc.last) sc.next = addInterval(sc.last, +sc.every, sc.unit || 'months');
+    return JSON.stringify(sc) !== old;
+  }
+  function addSchedTo(aid, f){
+    const a = A(aid); a.schedules = a.schedules || [];
+    const sc = {id:uid(), name: f.name || 'Maintenance', every: f.every ? Math.max(1, Math.round(+f.every)) : null, unit: f.unit || 'months',
+      last: f.last || '', next: f.next || '', lead: f.lead === '' || f.lead == null ? 14 : Math.max(0, Math.round(+f.lead || 0))};
+    if (!sc.next && sc.every && sc.last) sc.next = addInterval(sc.last, sc.every, sc.unit);
+    a.schedules.push(sc); return sc;
+  }
+  function addTask(){
+    const title = newTask.title.trim();
+    if (!title){ root.querySelector('[data-nt="title"]')?.focus(); return; }
+    if (!newTask.assetId || !els[newTask.assetId]){ toast('Pick the asset or room it belongs to, so it gets a pin'); root.querySelector('[data-nt="assetId"]')?.focus(); return; }
+    const before = snapStr(); makeTask({...newTask, title}); keep(before); newTask.title = ''; newTask.due = '';
+    if (tStatus === 'done') tStatus = 'all';
+    changed(); toast('Task added'); setTimeout(() => root.querySelector('[data-nt="title"]')?.focus(), 0);
+  }
+  function addSched(){
+    if (!newSched.assetId || !els[newSched.assetId]){ toast('Pick the asset for this schedule'); root.querySelector('[data-ns="assetId"]')?.focus(); return; }
+    const before = snapStr(); addSchedTo(newSched.assetId, {...newSched, name: newSched.name.trim()}); keep(before);
+    newSched.name = ''; newSched.last = ''; newSched.next = ''; changed(); toast('Schedule added');
+  }
+  function bulkTasks(k, v){
+    const ts = [...picked.tasks].map(taskById).filter(Boolean); if (!ts.length) return;
+    const before = snapStr(); let n = 0;
+    if (k === 'shift'){ const d = Math.round(+v); if (!d) return; ts.forEach(t => { if (t.due){ t.due = addInterval(t.due, d, 'days'); t.example = false; n++; } }); if (!n) toast('None of the selected tasks has a due date'); }
+    else if (k === 'delete'){ const ids = new Set(ts.map(t => t.id)); state.tasks = state.tasks.filter(t => !ids.has(t.id)); n = ts.length; picked.tasks.clear(); }
+    else ts.forEach(t => { stick.add(t.id); if (setTask(t, k, v)) n++; });
+    if (n){ keep(before); changed(); toast(k === 'delete' ? 'Deleted ' + n + (n === 1 ? ' task' : ' tasks') : 'Updated ' + n + (n === 1 ? ' task' : ' tasks')); } else render();
+  }
+  function bulkScheds(k){
+    const idx = new Map(schedList().map(o => [o.sc.id, o])), list = [...picked.scheds].map(id => idx.get(id)).filter(Boolean); if (!list.length) return;
+    const val = id => $(id)?.value ?? '', before = snapStr(); let n = 0;
+    list.forEach(({sc}) => {
+      let c = false;
+      if (k === 'every'){ c = setSched(sc, 'unit', val('tvs-unit')) | setSched(sc, 'every', val('tvs-every')); }
+      else c = setSched(sc, k, val('tvs-' + k));
+      if (c) n++;
+    });
+    if (n){ keep(before); changed(); toast('Updated ' + n + (n === 1 ? ' schedule' : ' schedules')); } else render();
+  }
+
+  /* ---- drawing ---- */
+  const cmp = (x, y) => typeof x === 'string' && typeof y === 'string' ? x.localeCompare(y, undefined, {numeric:true}) : x < y ? -1 : x > y ? 1 : 0;
+  function ordered(kind, all, idOf, cols, def){            // keep rows where they are while editing; re-sort only when asked
+    const ids = new Set(all.map(idOf));
+    if (resort || !order[kind].length){
+      const s = sort[kind], c = s && cols.find(c => c.k === s.k);
+      order[kind] = (c ? all.slice().sort((a, b) => cmp(c.v(a), c.v(b)) * s.dir) : def(all)).map(idOf);
+    } else { const have = new Set(order[kind]); order[kind] = order[kind].filter(id => ids.has(id)).concat([...ids].filter(id => !have.has(id))); }
+    const by = new Map(all.map(x => [idOf(x), x])); return order[kind].map(id => by.get(id));
+  }
+  const th = (kind, c) => { const s = sort[kind], on = s && s.k === c.k;
+    return `<th style="min-width:${c.w}px"${on ? ` aria-sort="${s.dir > 0 ? 'ascending' : 'descending'}"` : ''}>${c.v ? `<button type="button" class="sorth" data-tact="sort" data-k="${esc(c.k)}">${esc(c.h)}${on ? (s.dir > 0 ? ' ▲' : ' ▼') : ''}</button>` : esc(c.h)}</th>`; };
+  const selCell = (attrs, opts, cur) => `<select class="cell" ${attrs}>${opts.map(([v, l]) => opt(v, l, cur)).join('')}</select>`;
+  let assetBase = '';
+  function assetSel(cur, attrs, first){
+    let h = assetBase; const needle = `value="${esc(cur || '')}"`;
+    if (cur && h.includes(needle)) h = h.replace(needle, () => needle + ' selected');
+    else if (cur) first += `<option value="${esc(cur)}" selected>${esc(nameOf(cur))} (no longer an asset)</option>`;
+    return `<select class="cell" ${attrs}>${first}${h}</select>`;
+  }
+  function refsCell(owner, ids){
+    const refs = ids.map(id => state.refs[id]).filter(Boolean), fid = 'tvr-' + owner.replace(/[^a-z0-9]/gi, '');
+    const ph = refs.filter(r => r.kind === 'photo'), ot = refs.filter(r => r.kind !== 'photo'), shown = ph.slice(0, 6);
+    const src = r => urlCache.has(r.id) ? `src="${urlCache.get(r.id)}"` : `data-src-ref="${esc(r.id)}"`;
+    return `<div class="trefs">${shown.map(r => `<button type="button" class="tthumb" data-tact="viewref" data-ref="${esc(r.id)}" title="${esc(r.name)}" aria-label="View photo ${esc(r.name)}"><img alt="" ${src(r)}></button>`).join('')}${ph.length > shown.length ? `<span class="tmore">+${ph.length - shown.length}</span>` : ''}
+      ${ot.map(r => r.kind === 'link' ? `<a class="tfile" href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(r.name)}">${esc(r.name)}</a>`
+        : `<a class="tfile" ${urlCache.has(r.id) ? `href="${urlCache.get(r.id)}"` : `href="#" data-src-ref="${esc(r.id)}"`} target="_blank" rel="noopener" data-tact="openfile" title="${esc(r.name)}">${esc(r.name)}</a>`).join('')}
+      <label class="tadd" for="${fid}" title="Add a photo or file">+</label><input class="vh" type="file" id="${fid}" data-tact="addfile" data-owner="${esc(owner)}" data-cell="${esc(owner)}|file"></div>`;
+  }
+  const match = s => !q || s.toLowerCase().includes(q.toLowerCase());
+
+  const TCOLS = [
+    {k:'title', h:'Task', w:240, v:t => t.title.toLowerCase()}, {k:'typeId', h:'Type', w:130, v:t => typeOf(t.typeId).name},
+    {k:'status', h:'Status', w:92, v:t => t.status}, {k:'assignee', h:'Who', w:110, v:t => t.assignee},
+    {k:'due', h:'Due', w:146, v:t => t.due || '9999'}, {k:'priority', h:'Priority', w:100, v:t => priRank[t.priority]},
+    {k:'assetId', h:'Asset / place', w:210, v:t => (t.assetId ? nameOf(t.assetId) : t.roomId ? nameOf(t.roomId) : '~').toLowerCase()},
+    {k:'level', h:'Level', w:110, v:t => t.level}, {k:'refs', h:'Photos & files', w:150, v:t => -t.refs.length},
+    {k:'notes', h:'Notes', w:60, v:t => -t.comments.filter(c => !c.sys).length}, {k:'open', h:'', w:60}];
+  function tasksHtml(){
+    const all = ordered('tasks', state.tasks, t => t.id, TCOLS, sortTasks);
+    const list = all.filter(t => (tStatus === 'all' || t.status === tStatus || stick.has(t.id)) && match([t.title, typeOf(t.typeId).name, t.assignee, t.assetId ? nameOf(t.assetId) : '', t.roomId ? nameOf(t.roomId) : '', levelName(t.level)].join(' ')));
+    visible = list.map(t => t.id);
+    const P = picked.tasks, today = iso(0), who = assigneeList().map(p => [p, p]);
+    const allOn = list.length && list.every(t => P.has(t.id));
+    const row = t => {
+      const c = 't|' + t.id + '|', ty = typeOf(t.typeId), od = t.status === 'open' && t.due && t.due < today, nc = t.comments.filter(x => !x.sys).length;
+      const types = state.types.map(x => [x.id, x.name]); if (!state.types.some(x => x.id === t.typeId)) types.unshift([t.typeId, ty.name]);
+      const people = who.some(p => p[0] === t.assignee) ? who : [[t.assignee, t.assignee], ...who];
+      return `<tr data-kind="t" data-id="${esc(t.id)}" class="${P.has(t.id) ? 'sel' : ''}${t.status === 'done' ? ' isdone' : ''}">
+        <td class="chkc"><input type="checkbox" data-pick="${esc(t.id)}" aria-label="Select ${esc(t.title)}"${P.has(t.id) ? ' checked' : ''}></td>
+        <td><input class="cell" data-k="title" data-cell="${esc(c)}title" value="${esc(t.title)}" aria-label="Title" autocomplete="off"></td>
+        <td style="box-shadow:inset 3px 0 ${esc(ty.color)}">${selCell(`data-k="typeId" data-cell="${esc(c)}typeId" aria-label="Type"`, types, t.typeId)}</td>
+        <td>${selCell(`data-k="status" data-cell="${esc(c)}status" aria-label="Status"`, [['open','Open'], ['done','Done']], t.status)}</td>
+        <td>${selCell(`data-k="assignee" data-cell="${esc(c)}assignee" aria-label="Who"`, people, t.assignee)}</td>
+        <td><input class="cell${od ? ' overdue' : ''}" type="date" data-k="due" data-cell="${esc(c)}due" value="${esc(t.due || '')}" aria-label="Due"></td>
+        <td>${selCell(`data-k="priority" data-cell="${esc(c)}priority" aria-label="Priority"`, [['high','High'], ['med','Medium'], ['low','Low']], t.priority)}</td>
+        <td>${assetSel(t.assetId, `data-k="assetId" data-cell="${esc(c)}assetId" aria-label="Asset"`, t.assetId ? '<option value="">No asset (keep the pin)</option>' : `<option value="" selected>— ${esc(t.roomId ? 'Pinned in ' + nameOf(t.roomId) : 'Pinned on the plan')}</option>`)}</td>
+        <td class="ro">${esc(levelName(t.level))}</td>
+        <td>${refsCell('task:' + t.id, t.refs)}</td>
+        <td class="ro num">${nc || ''}</td>
+        <td><button type="button" class="topen" data-tact="open" data-kind="t" data-id="${esc(t.id)}">Open</button></td></tr>`;
+    };
+    const nt = newTask; if (!nt.typeId) nt.typeId = (fType !== 'all' ? fType : state.types[0]?.id) || ''; if (!nt.assignee) nt.assignee = state.me;
+    const add = `<tr class="addrow"><td></td>
+      <td><input class="cell" data-nt="title" data-cell="new|title" value="${esc(nt.title)}" placeholder="+ New task (Enter to add)" aria-label="New task title" autocomplete="off"></td>
+      <td>${selCell(`data-nt="typeId" data-cell="new|typeId" aria-label="New task type"`, state.types.map(x => [x.id, x.name]), nt.typeId)}</td>
+      <td class="ro">Open</td>
+      <td>${selCell(`data-nt="assignee" data-cell="new|assignee" aria-label="New task who"`, who, nt.assignee)}</td>
+      <td><input class="cell" type="date" data-nt="due" data-cell="new|due" value="${esc(nt.due)}" aria-label="New task due"></td>
+      <td>${selCell(`data-nt="priority" data-cell="new|priority" aria-label="New task priority"`, [['high','High'], ['med','Medium'], ['low','Low']], nt.priority)}</td>
+      <td>${assetSel(nt.assetId, `data-nt="assetId" data-cell="new|assetId" aria-label="New task asset"`, `<option value=""${nt.assetId ? '' : ' selected'}>Pick asset or room…</option>`)}</td>
+      <td colspan="3" class="ro">The pin goes on the asset</td>
+      <td><button type="button" class="primary sm" data-tact="addtask">Add</button></td></tr>`;
+    return `<table class="grid"><thead><tr><th class="chkc"><input type="checkbox" data-pickall="1" aria-label="Select all shown"${allOn ? ' checked' : ''}></th>${TCOLS.map(c => th('tasks', c)).join('')}</tr></thead>
+      <tbody>${list.map(row).join('')}${list.length ? '' : `<tr><td></td><td colspan="11" class="ro">${q ? 'No tasks match the search.' : 'No ' + (tStatus === 'all' ? '' : tStatus + ' ') + 'tasks.'}</td></tr>`}${add}</tbody></table>`;
+  }
+
+  function assetsHtml(){
+    const defs = aCat !== 'all' ? (state.catFields[aCat] || []).filter(f => f.name.toLowerCase() !== 'notes') : [];
+    const fv = (id, f) => state.assets[id]?.fields?.[f] || '';
+    const cols = [{k:'name', h:'Name', w:220, v:id => nameOf(id).toLowerCase()}, {k:'category', h:'Category', w:150, v:id => catOf(id)}, {k:'level', h:'Level', w:110, v:id => els[id].level},
+      {k:'open', h:'Open tasks', w:70, v:id => -openCount(id)}, ...defs.map(f => ({k:'f:' + f.name, h:f.name, w: f.type === 'date' ? 146 : 170, v:id => fv(id, f.name) || '~'})),
+      {k:'f:Notes', h:'Notes', w:260, v:id => fv(id, 'Notes') || '~'}, {k:'sch', h:'Schedules', w:70, v:id => -(state.assets[id]?.schedules?.length || 0)},
+      {k:'refs', h:'Photos & files', w:150, v:id => -(state.assets[id]?.refs?.length || 0)}, {k:'openbtn', h:'', w:60}];
+    const all = ordered('assets', allAssets(), id => id, cols, a => a);
+    const list = all.filter(id => (aCat === 'all' || catOf(id) === aCat) && match([nameOf(id), catOf(id), levelName(els[id].level), fv(id, 'Notes')].join(' ')));
+    const cats = Object.keys(state.catFields).filter(c => c !== 'Room').map(c => [c, c]);
+    const row = id => {
+      const c = 'a|' + id + '|', room = isRoom(id), cat = catOf(id), n = openCount(id), ns = state.assets[id]?.schedules?.length || 0;
+      return `<tr data-kind="a" data-id="${esc(id)}">
+        <td>${room ? `<span class="cell" style="display:block">${esc(nameOf(id))}</span>` : `<input class="cell" data-k="name" data-cell="${esc(c)}name" value="${esc(nameOf(id))}" aria-label="Name" autocomplete="off">`}</td>
+        <td${room ? ' class="ro"' : ''}>${room ? esc(cat) : selCell(`data-k="category" data-cell="${esc(c)}category" aria-label="Category"`, cats.some(x => x[0] === cat) ? cats : [[cat, cat], ...cats], cat)}</td>
+        <td class="ro">${esc(levelName(els[id].level))}</td>
+        <td class="ro num">${n || ''}</td>
+        ${defs.map(f => `<td><input class="cell" type="${f.type === 'date' ? 'date' : 'text'}" data-k="f:${esc(f.name)}" data-cell="${esc(c)}f:${esc(f.name)}" value="${esc(fv(id, f.name))}" aria-label="${esc(f.name)}" autocomplete="off"></td>`).join('')}
+        <td><textarea class="cell" rows="1" data-k="f:Notes" data-cell="${esc(c)}f:Notes" aria-label="Notes">${esc(fv(id, 'Notes'))}</textarea></td>
+        <td class="ro num">${ns || ''}</td>
+        <td>${refsCell('asset:' + id, state.assets[id]?.refs || [])}</td>
+        <td><button type="button" class="topen" data-tact="open" data-kind="a" data-id="${esc(id)}">Open</button></td></tr>`;
+    };
+    return `<table class="grid"><thead><tr>${cols.map(c => th('assets', c)).join('')}</tr></thead><tbody>${list.map(row).join('')}${list.length ? '' : `<tr><td colspan="${cols.length}" class="ro">No assets match.</td></tr>`}</tbody></table>`;
+  }
+
+  function schedsHtml(L){
+    const cols = [{k:'asset', h:'Asset', w:190, v:o => L.get(o.aid).toLowerCase()}, {k:'name', h:'What', w:210, v:o => o.sc.name.toLowerCase()},
+      {k:'every', h:'Repeats every', w:170, v:o => o.sc.every ? addInterval('2000-01-01', +o.sc.every, o.sc.unit || 'months') : '9999'},
+      {k:'lead', h:'Remind (days before)', w:90, v:o => +(o.sc.lead ?? 0)}, {k:'last', h:'Last done', w:146, v:o => o.sc.last || '0000'},
+      {k:'next', h:'Next due', w:146, v:o => o.sc.next || '9999'}, {k:'status', h:'Status', w:230, v:o => schedStatus(o.sc)}, {k:'open', h:'', w:60}];
+    const all = ordered('scheds', schedList(), o => o.sc.id, cols, a => a.slice().sort((x, y) => cmp(x.sc.next || '9999', y.sc.next || '9999')));
+    const list = all.filter(o => match([L.get(o.aid), o.sc.name, levelName(els[o.aid].level)].join(' ')));
+    visible = list.map(o => o.sc.id);
+    const P = picked.scheds, today = iso(0), allOn = list.length && list.every(o => P.has(o.sc.id));
+    const row = ({aid, sc}) => {
+      const c = 's|' + sc.id + '|', late = sc.next && sc.next < today;
+      return `<tr data-kind="s" data-id="${esc(aid)}" data-sid="${esc(sc.id)}" class="${P.has(sc.id) ? 'sel' : ''}">
+        <td class="chkc"><input type="checkbox" data-pick="${esc(sc.id)}" aria-label="Select ${esc(sc.name)}"${P.has(sc.id) ? ' checked' : ''}></td>
+        <td class="ro">${esc(L.get(aid))}</td>
+        <td><input class="cell" data-k="name" data-cell="${esc(c)}name" value="${esc(sc.name)}" aria-label="What" autocomplete="off"></td>
+        <td><span class="every2"><input class="cell" type="number" min="1" step="1" inputmode="numeric" placeholder="—" data-k="every" data-cell="${esc(c)}every" value="${esc(sc.every || '')}" aria-label="Repeats every">${selCell(`data-k="unit" data-cell="${esc(c)}unit" aria-label="Unit"`, SCHED_UNITS, sc.unit || 'months')}</span></td>
+        <td><input class="cell" type="number" min="0" step="1" inputmode="numeric" data-k="lead" data-cell="${esc(c)}lead" value="${esc(sc.lead ?? 14)}" aria-label="Remind days before"></td>
+        <td><input class="cell" type="date" data-k="last" data-cell="${esc(c)}last" value="${esc(sc.last || '')}" aria-label="Last done"></td>
+        <td><input class="cell${late ? ' overdue' : ''}" type="date" data-k="next" data-cell="${esc(c)}next" value="${esc(sc.next || '')}" aria-label="Next due"></td>
+        <td class="ro" style="white-space:normal">${esc(schedStatus(sc))}</td>
+        <td><button type="button" class="topen" data-tact="open" data-kind="a" data-id="${esc(aid)}">Open</button></td></tr>`;
+    };
+    const ns = newSched;
+    const add = `<tr class="addrow"><td></td>
+      <td>${assetSel(ns.assetId, `data-ns="assetId" data-cell="news|assetId" aria-label="New schedule asset"`, `<option value=""${ns.assetId ? '' : ' selected'}>Pick asset…</option>`)}</td>
+      <td><input class="cell" data-ns="name" data-cell="news|name" value="${esc(ns.name)}" placeholder="+ What needs doing" aria-label="New schedule name" autocomplete="off"></td>
+      <td><span class="every2"><input class="cell" type="number" min="1" step="1" placeholder="—" data-ns="every" data-cell="news|every" value="${esc(ns.every)}" aria-label="Repeats every">${selCell(`data-ns="unit" data-cell="news|unit" aria-label="Unit"`, SCHED_UNITS, ns.unit)}</span></td>
+      <td><input class="cell" type="number" min="0" step="1" data-ns="lead" data-cell="news|lead" value="${esc(ns.lead)}" aria-label="Remind days before"></td>
+      <td><input class="cell" type="date" data-ns="last" data-cell="news|last" value="${esc(ns.last)}" aria-label="Last done"></td>
+      <td><input class="cell" type="date" data-ns="next" data-cell="news|next" value="${esc(ns.next)}" aria-label="Next due"></td>
+      <td class="ro">Next due fills in from last done</td>
+      <td><button type="button" class="primary sm" data-tact="addsched">Add</button></td></tr>`;
+    return `<table class="grid"><thead><tr><th class="chkc"><input type="checkbox" data-pickall="1" aria-label="Select all shown"${allOn ? ' checked' : ''}></th>${cols.map(c => th('scheds', c)).join('')}</tr></thead>
+      <tbody>${list.map(row).join('')}${list.length ? '' : `<tr><td></td><td colspan="8" class="ro">${q ? 'No schedules match.' : 'No schedules yet. Add one below.'}</td></tr>`}${add}</tbody></table>`;
+  }
+
+  function barHtml(){
+    const counts = {tasks: state.tasks.length, assets: allAssets().length, scheds: schedList().length};
+    const cats = [...new Set(allAssets().map(catOf))].sort();
+    return `<h2>Table</h2>
+      <div class="seg" role="group" aria-label="What to show">${[['tasks','Tasks'], ['assets','Assets'], ['scheds','Schedules']].map(([v, l]) => `<button type="button" data-tact="tab" data-tab="${v}" aria-pressed="${tab === v}">${l} <span class="n">${counts[v]}</span></button>`).join('')}</div>
+      <label class="vh" for="tv-q">Search</label><input id="tv-q" class="tvsearch" data-cell="tv|q" type="search" placeholder="Search…" value="${esc(q)}" autocomplete="off">
+      ${tab === 'tasks' ? `<div class="seg" role="group" aria-label="Status">${[['open','Open'], ['done','Done'], ['all','All']].map(([v, l]) => `<button type="button" data-tact="status" data-v="${v}" aria-pressed="${tStatus === v}">${l}</button>`).join('')}</div>` : ''}
+      ${tab === 'assets' ? `<label class="vh" for="tv-cat">Category</label><select id="tv-cat" class="tvcat" data-cell="tv|cat">${opt('all', 'All categories', aCat)}${cats.map(c => opt(c, c, aCat)).join('')}</select>` : ''}
+      <span class="grow"></span>
+      ${undo.length ? '<button type="button" class="ghost" data-tact="undo" title="Undo the last change made in the table">Undo</button>' : ''}
+      <button type="button" class="ghost" data-tact="export">Export to Excel</button>
+      <button type="button" class="ghost" data-tact="importpick">Import from Excel</button>
+      <button type="button" class="iconbtn" data-tact="close" aria-label="Close table" title="Close (Esc)">✕</button>`;
+  }
+  function bulkHtml(){
+    if (tab === 'tasks' && picked.tasks.size){
+      const n = picked.tasks.size, first = l => `<option value="">${l}</option>`;
+      return `<strong>${n} selected</strong>
+        <select data-bulk="typeId" aria-label="Set type">${first('Set type…')}${state.types.map(x => opt(x.id, x.name, '')).join('')}</select>
+        <select data-bulk="status" aria-label="Set status">${first('Set status…')}${opt('open', 'Open', '')}${opt('done', 'Done', '')}</select>
+        <select data-bulk="assignee" aria-label="Assign to">${first('Assign to…')}${assigneeList().map(p => opt(p, p, '')).join('')}</select>
+        <select data-bulk="priority" aria-label="Set priority">${first('Set priority…')}${opt('high', 'High', '')}${opt('med', 'Medium', '')}${opt('low', 'Low', '')}</select>
+        <select data-bulk="assetId" aria-label="Move to asset">${first('Move to asset…')}${assetBase}</select>
+        <span class="bgrp">Due <input type="date" id="tvb-due" aria-label="Due date for selected"><button type="button" class="ghost" data-tact="setdue">Set</button><button type="button" class="ghost" data-tact="cleardue">Clear</button></span>
+        <span class="bgrp">Move due by <input type="number" id="tvb-shift" value="7" step="1" style="width:5em" aria-label="Days to move"> days <button type="button" class="ghost" data-tact="shift">Move</button></span>
+        <button type="button" class="ghost danger${armedDel ? ' arm' : ''}" data-tact="del">${armedDel ? 'Click again to delete ' + n : 'Delete'}</button>
+        <button type="button" class="textbtn" data-tact="clearpick">Clear selection</button>`;
+    }
+    if (tab === 'scheds' && picked.scheds.size){
+      return `<strong>${picked.scheds.size} selected</strong>
+        <span class="bgrp">Repeats every <input type="number" id="tvs-every" min="1" step="1" style="width:4.5em" aria-label="Repeats every"><select id="tvs-unit" aria-label="Unit">${SCHED_UNITS.map(([v, l]) => opt(v, l, 'months')).join('')}</select><button type="button" class="ghost" data-tact="sbulk" data-k="every">Set</button></span>
+        <span class="bgrp">Remind <input type="number" id="tvs-lead" min="0" step="1" value="14" style="width:4.5em" aria-label="Days before"> days before <button type="button" class="ghost" data-tact="sbulk" data-k="lead">Set</button></span>
+        <span class="bgrp">Last done <input type="date" id="tvs-last" aria-label="Last done"><button type="button" class="ghost" data-tact="sbulk" data-k="last">Set</button></span>
+        <span class="bgrp">Next due <input type="date" id="tvs-next" aria-label="Next due"><button type="button" class="ghost" data-tact="sbulk" data-k="next">Set</button></span>
+        <button type="button" class="textbtn" data-tact="clearpick">Clear selection</button>`;
+    }
+    return '';
+  }
+  function modalHtml(){
+    const p = preview, n = p.ops.reduce((s, o) => s + (o.ch ? Object.keys(o.ch).length : 1), 0);
+    return `<div class="tvdlg" role="dialog" aria-modal="true" aria-labelledby="tvm-h"><h2 id="tvm-h">Import ${esc(p.file)}</h2>
+      ${p.summary.length ? `<ul>${p.summary.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : '<p class="empty">No changes found. The spreadsheet matches the app.</p>'}
+      ${p.lines.length ? `<details${p.lines.length <= 30 ? ' open' : ''}><summary>Everything that will change (${p.lines.length})</summary><ul class="tvlines">${p.lines.slice(0, 300).map(l => `<li>${esc(l)}</li>`).join('')}${p.lines.length > 300 ? `<li>…and ${p.lines.length - 300} more</li>` : ''}</ul></details>` : ''}
+      ${p.problems.length ? `<div class="tvprob"><strong>Skipped (${p.problems.length})</strong><ul>${p.problems.slice(0, 60).map(l => `<li>${esc(l)}</li>`).join('')}${p.problems.length > 60 ? `<li>…and ${p.problems.length - 60} more</li>` : ''}</ul></div>` : ''}
+      <div class="tvbtns">${p.ops.length ? `<button type="button" class="primary" data-tact="apply">Apply ${n} change${n === 1 ? '' : 's'}</button>` : ''}<button type="button" class="ghost" data-tact="cancelimport">${p.ops.length ? 'Cancel' : 'Close'}</button></div>
+      ${p.ops.length ? '<p class="hint">Changes are saved and synced like any other edit. Undo in the table reverses the whole import. For more edits later, export a fresh copy.</p>' : ''}</div>`;
+  }
+  function render(){
+    if (!isOpen) return;
+    const ae = document.activeElement, key = ae && root.contains(ae) ? ae.dataset?.cell : null;
+    const range = key && /^(text|search)$/.test(ae.type || '') ? [ae.selectionStart, ae.selectionEnd] : null;
+    const st = wrap.scrollTop, sl = wrap.scrollLeft, L = labels();
+    ['tasks', 'scheds'].forEach(k => { const ok = new Set(k === 'tasks' ? state.tasks.map(t => t.id) : schedList().map(o => o.sc.id)); picked[k].forEach(id => { if (!ok.has(id)) picked[k].delete(id); }); });
+    assetBase = model.levels.map((Lv, li) => `<optgroup label="${esc(Lv.name)}">${assetsOn(li).map(id => `<option value="${esc(id)}">${esc(L.get(id))}</option>`).join('')}</optgroup>`).join('');
+    $('tv-bar').innerHTML = barHtml();
+    const b = bulkHtml(); $('tv-bulk').innerHTML = b; $('tv-bulk').hidden = !b;
+    const hint = tab === 'tasks' ? 'Click a cell to edit. Changes save as you go. Tick rows to change many at once. Click a column name to sort.'
+      : tab === 'assets' ? (aCat === 'all' ? 'Pick a category above to edit its standard fields (model, filter size, install date…) for every asset in it.' : 'Every ' + aCat + ' and its standard fields. Add fields from any asset\'s Details tab.')
+      : 'Set "Last done" and the next due date fills in. A Maintenance task appears on its own before each due date.';
+    $('tv-hint').textContent = hint; $('tv-hint').hidden = false;
+    visible = [];
+    wrap.innerHTML = tab === 'tasks' ? tasksHtml() : tab === 'assets' ? assetsHtml() : schedsHtml(L);
+    $('tv-modal').hidden = !preview; $('tv-modal').innerHTML = preview ? modalHtml() : '';
+    resort = false; pending = false;
+    hydrate(wrap);
+    wrap.scrollTop = st; wrap.scrollLeft = sl;
+    if (preview) $('tv-modal').querySelector('button')?.focus();
+    else if (key){ const n = root.querySelector(`[data-cell="${CSS.escape(key)}"]`); if (n){ n.focus({preventScroll:true}); if (range) try { n.setSelectionRange(range[0], range[1]); } catch(e){} } }
+  }
+  const typing = () => { const ae = document.activeElement; return ae && root.contains(ae) && ae.matches('input:not([type=checkbox]):not([type=file]),textarea,select'); };
+  function refresh(force){ if (!isOpen) return; if (!force && typing()){ pending = true; return; } render(); }
+  function show(){ isOpen = true; root.hidden = false; resort = true; stick.clear(); document.documentElement.classList.add('tvopen'); render(); }
+  function close(){ isOpen = false; root.hidden = true; preview = null; armedDel = false; document.documentElement.classList.remove('tvopen'); }
+
+  /* ---- Excel export ---- */
+  function exportXlsx(){
+    const L = labels(), ids = allAssets(), refNames = r => (r || []).map(id => state.refs[id]?.name).filter(Boolean).join(', ');
+    const lists = [['Types', state.types.map(t => t.name)], ['Status', ['Open', 'Done']], ['Who', assigneeList()], ['Priority', ['High', 'Medium', 'Low']],
+      ['Assets', ids.map(id => L.get(id))], ['Categories', Object.keys(state.catFields).filter(c => c !== 'Room')], ['Units', SCHED_UNITS.map(u => u[0])]];
+    const ref = name => { const i = lists.findIndex(l => l[0] === name), c = XL.col(i); return `Lists!$${c}$2:$${c}$${Math.max(2, lists[i][1].length + 1)}`; };
+    const tcols = [{h:'ID', w:12, hidden:true}, {h:'Task', w:44}, {h:'Type', w:16, list:ref('Types')}, {h:'Status', w:10, list:ref('Status')}, {h:'Who', w:14, list:ref('Who')},
+      {h:'Due', w:12, date:true}, {h:'Priority', w:10, list:ref('Priority')}, {h:'Asset', w:32, list:ref('Assets')}, {h:'Level', w:14, ro:true}, {h:'Room', w:22, ro:true},
+      {h:'Photos & files', w:30, ro:true}, {h:'Comments', w:11, ro:true}];
+    const trows = sortTasks(state.tasks).map(t => [t.id, t.title, typeOf(t.typeId).name, t.status === 'done' ? 'Done' : 'Open', t.assignee, t.due || '', PRI[t.priority] || '',
+      t.assetId ? (L.get(t.assetId) || nameOf(t.assetId)) : '', levelName(t.level), t.roomId ? nameOf(t.roomId) : '', refNames(t.refs), t.comments.filter(c => !c.sys).length || '']);
+    const ftype = new Map();
+    ids.forEach(id => (state.catFields[catOf(id)] || []).forEach(f => { if (f.name.toLowerCase() !== 'notes' && (!ftype.has(f.name) || f.type === 'date')) ftype.set(f.name, f.type); }));
+    const fnames = [...ftype.keys()];
+    const acols = [{h:'ID', w:12, hidden:true}, {h:'Level', w:14, ro:true}, {h:'Name', w:30}, {h:'Category', w:16, list:ref('Categories')}, {h:'Open tasks', w:11, ro:true},
+      ...fnames.map(n => ({h:n, w: ftype.get(n) === 'date' ? 13 : Math.min(30, Math.max(12, n.length + 3)), date: ftype.get(n) === 'date'})), {h:'Notes', w:44}, {h:'Photos & files', w:30, ro:true}];
+    const arows = ids.map(id => { const cat = catOf(id), has = new Set((state.catFields[cat] || []).map(f => f.name)), vals = state.assets[id]?.fields || {}, room = isRoom(id);
+      return [id, levelName(els[id].level), room ? {v:nameOf(id), ro:true} : nameOf(id), room ? {v:cat, ro:true} : cat, openCount(id) || '',
+        ...fnames.map(n => has.has(n) ? (vals[n] || '') : {v:'', na:true}), vals.Notes || '', refNames(state.assets[id]?.refs)]; });
+    const scols = [{h:'ID', w:12, hidden:true}, {h:'Asset', w:32, list:ref('Assets')}, {h:'What', w:34}, {h:'Repeats every', w:14}, {h:'Unit', w:10, list:ref('Units')},
+      {h:'Remind days before', w:19}, {h:'Last done', w:12, date:true}, {h:'Next due', w:12, date:true}, {h:'Status', w:44, ro:true}];
+    const srows = schedList().sort((a, b) => cmp(a.sc.next || '9999', b.sc.next || '9999')).map(({aid, sc}) => [sc.id, {v:L.get(aid), ro:true}, sc.name, sc.every ? +sc.every : '',
+      sc.unit || 'months', +(sc.lead ?? 0), sc.last || '', sc.next || '', schedStatus(sc)]);
+    const readme = ['EB House Twin export, ' + new Date().toLocaleString(), '',
+      'Edit the white columns on the Tasks, Assets and Schedules sheets, save, then in the app open the table view and use Import from Excel.',
+      'Gray columns are for reference and are ignored when importing. Shaded cells on Assets are fields that don\'t apply to that asset\'s category.',
+      'Column A on each sheet is hidden and holds each row\'s ID. Leave it alone; it is how a row finds its task, asset or schedule. Sorting and filtering are fine.',
+      'Add a task: fill in a new row on Tasks with at least Task and Asset (leave the ID empty). Its pin goes on that asset.',
+      'Add a schedule: a new row on Schedules with at least Asset and What. If you give Last done and Repeats every, Next due is worked out for you.',
+      'Deleting a row here does not delete anything in the app. Delete tasks in the app (tick them in the table view and press Delete).',
+      'Dates: type them any way Excel understands. The dropdowns list the app\'s types, people, priorities, assets and categories.',
+      'Only cells you change here are applied. Anything changed in the app since this export is kept unless you changed the same cell here.',
+      'Before anything is saved, the app shows every change it is about to make, and Undo reverses the whole import.',
+      'After importing, export a fresh copy for the next round of edits, so new rows get their IDs.'];
+    const listRows = Array.from({length: Math.max(...lists.map(l => l[1].length))}, (_, i) => lists.map(l => l[1][i] ?? ''));
+    const base = c => c.map(x => ({...x, list:null, hidden:false}));
+    const blob = XL.write([
+      {name:'Tasks', cols:tcols, rows:trows, filter:true}, {name:'Assets', cols:acols, rows:arows, filter:true}, {name:'Schedules', cols:scols, rows:srows, filter:true},
+      {name:'Read me', cols:[{h:'How this workbook works', w:140}], rows: readme.map(l => [l])},
+      {name:'Lists', cols: lists.map(l => ({h:l[0], w:28})), rows: listRows, hidden:true},
+      {name:'base_Tasks', cols:base(tcols), rows:trows, hidden:true}, {name:'base_Assets', cols:base(acols), rows:arows, hidden:true}, {name:'base_Schedules', cols:base(scols), rows:srows, hidden:true}]);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'EB House Twin ' + iso(0) + '.xlsx';
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    toast('Exported. Edit it in Excel, then come back and use Import from Excel.');
+  }
+
+  /* ---- Excel import: compare, preview, apply ---- */
+  function sheetOf(book, name){ const k = Object.keys(book).find(k => k.trim().toLowerCase() === name.toLowerCase()); return k ? book[k] : null; }
+  function tableOf(rows){
+    if (!rows || !rows.length) return null;
+    const heads = (rows[0] || []).map(h => str(h)), low = heads.map(h => h.toLowerCase()), ix = h => low.indexOf(h.toLowerCase());
+    const body = []; for (let i = 1; i < rows.length; i++){ const r = rows[i] || []; if (r.some(v => str(v) !== '')) body.push({r, n: i + 1}); }
+    return {heads, ix, rows: body};
+  }
+  function baseOf(rows){ const t = tableOf(rows); if (!t) return null; const i = t.ix('ID'), m = new Map(); t.rows.forEach(o => m.set(str(o.r[i]), {o, t})); return m; }
+  function reader(T, B, o){                            // cell access for one row, plus "was this cell changed in Excel?"
+    const id = str(o.r[T.ix('ID')]), b = id && B ? B.get(id) : null;
+    const get = h => { const i = T.ix(h); return i < 0 ? undefined : o.r[i]; };
+    const bget = h => { if (!b) return undefined; const i = b.t.ix(h); return i < 0 ? undefined : b.o.r[i]; };
+    const touched = (h, date) => { const v = get(h); if (v === undefined) return false; if (!b) return true; const nm = x => date ? (parseDay(x) ?? str(x)) : str(x); return nm(v) !== nm(bget(h)); };
+    return {id, get, touched};
+  }
+  function plan(book, file){
+    const ops = [], lines = [], problems = [], L = labels(), byLabel = new Map();
+    allAssets().forEach(id => byLabel.set(nameOf(id).toLowerCase(), id));
+    L.forEach((l, id) => byLabel.set(l.toLowerCase(), id));
+    const findAsset = s => { s = str(s); if (!s) return ''; if (els[s] && isAsset(s)) return s; return byLabel.get(s.toLowerCase()) ?? null; };
+    const show = (k, v) => k === 'typeId' ? typeOf(v).name : k === 'status' ? (v === 'done' ? 'Done' : 'Open') : k === 'priority' ? PRI[v] : k === 'due' || k === 'last' || k === 'next' ? (v ? fmtDay(v) : '(none)')
+      : k === 'assetId' ? (v ? nameOf(v) : '(no asset)') : v === '' || v == null ? '(empty)' : '"' + v + '"';
+    const want = {typeId:'one of the task types', status:'Open or Done', assignee:'someone in People', due:'a date', priority:'High, Medium or Low', assetId:'an asset from the list', title:'a title',
+      every:'a whole number', unit:'days, weeks, months or years', lead:'a whole number', last:'a date', next:'a date', category:'one of the categories', name:'a name'};
+    const TF = [['Task', 'title', v => str(v) || null], ['Type', 'typeId', v => state.types.find(t => t.name.toLowerCase() === str(v).toLowerCase())?.id ?? null],
+      ['Status', 'status', v => ({open:'open', done:'done'})[str(v).toLowerCase()] ?? null], ['Who', 'assignee', v => assigneeList().find(p => p.toLowerCase() === str(v).toLowerCase()) ?? null],
+      ['Due', 'due', parseDay], ['Priority', 'priority', v => PRI_IN[str(v).toLowerCase()] ?? null], ['Asset', 'assetId', findAsset]];
+    const T = tableOf(sheetOf(book, 'Tasks')), TB = baseOf(sheetOf(book, 'base_Tasks')), seen = new Set();
+    if (T && T.ix('Task') >= 0) for (const o of T.rows){
+      const {id, get, touched} = reader(T, TB, o);
+      if (id){
+        if (seen.has(id)){ problems.push(`Tasks row ${o.n}: this task is on two rows; only the first was used`); continue; } seen.add(id);
+        const t = taskById(id); if (!t){ problems.push(`Tasks row ${o.n} (${str(get('Task'))}): that task was deleted in the app`); continue; }
+        const ch = {};
+        for (const [h, k, parse] of TF){
+          if (!touched(h, k === 'due')) continue;
+          const v = get(h); if (str(v) === '' && k !== 'due' && k !== 'assetId') continue;
+          const nv = parse(v); if (nv === null){ problems.push(`Tasks row ${o.n} (${t.title}): ${h} "${str(v)}" isn't ${want[k]}`); continue; }
+          const cur = k === 'assetId' ? (t.assetId || '') : (t[k] ?? '');
+          if (nv !== cur){ ch[k] = nv; lines.push(`${t.title}: ${h} ${show(k, cur)} → ${show(k, nv)}`); }
+        }
+        if (Object.keys(ch).length) ops.push({kind:'t', id, ch});
+      } else {
+        const title = str(get('Task')); if (!title){ problems.push(`Tasks row ${o.n}: no task title, so it was skipped`); continue; }
+        const aid = findAsset(get('Asset')); if (!aid){ problems.push(`Tasks row ${o.n} (${title}): a new task needs an Asset from the list so it gets a pin`); continue; }
+        if (state.tasks.some(t => t.assetId === aid && t.title.toLowerCase() === title.toLowerCase())){ problems.push(`Tasks row ${o.n} (${title}): already in the app on ${L.get(aid)} (imported before?). Export again to edit it.`); continue; }
+        const f = {title, assetId: aid};
+        for (const [h, k, parse] of TF.slice(1, 6)){ const v = get(h); if (v === undefined || str(v) === '') continue; const nv = parse(v);
+          if (nv === null) problems.push(`Tasks row ${o.n} (${title}): ${h} "${str(v)}" isn't ${want[k]}, left at the default`); else f[k] = nv; }
+        ops.push({kind:'tnew', f}); lines.push(`New task: ${title} on ${L.get(aid)}${f.due ? ', due ' + fmtDay(f.due) : ''}`);
+      }
+    }
+    const AS = tableOf(sheetOf(book, 'Assets')), AB = baseOf(sheetOf(book, 'base_Assets')), FIXED = new Set(['id', 'level', 'name', 'category', 'open tasks', 'photos & files']);
+    const cats = Object.keys(state.catFields).filter(c => c !== 'Room'); let na = 0;
+    if (AS) for (const o of AS.rows){
+      const {id, get, touched} = reader(AS, AB, o);
+      if (!id){ problems.push(`Assets row ${o.n} (${str(get('Name'))}): new assets can't come from Excel. Make them assets on the plan first.`); continue; }
+      if (!els[id] || !isAsset(id)){ problems.push(`Assets row ${o.n} (${str(get('Name'))}): no longer an asset in the app`); continue; }
+      const ch = {}, nm = nameOf(id);
+      if (!isRoom(id)){
+        if (touched('Name')){ const v = str(get('Name')); if (v && v !== nm){ ch.name = v; lines.push(`${nm}: Name → "${v}"`); } }
+        if (touched('Category')){ const v = str(get('Category')), c = cats.find(c => c.toLowerCase() === v.toLowerCase());
+          if (!c){ if (v) problems.push(`Assets row ${o.n} (${nm}): Category "${v}" isn't ${want.category}`); } else if (c !== catOf(id)){ ch.category = c; lines.push(`${nm}: Category ${catOf(id)} → ${c}`); } }
+      }
+      const defs = state.catFields[ch.category || catOf(id)] || [];
+      AS.heads.forEach(h => {
+        if (!h || FIXED.has(h.toLowerCase())) return;
+        const def = h.toLowerCase() === 'notes' ? {name:'Notes', type:'text'} : defs.find(f => f.name.toLowerCase() === h.toLowerCase());
+        if (!touched(h, def?.type === 'date')) return;
+        const v = get(h);
+        if (!def){ if (str(v)) na++; return; }
+        const nv = def.type === 'date' ? parseDay(v) : str(v);
+        if (nv === null){ problems.push(`Assets row ${o.n} (${nm}): ${h} "${str(v)}" isn't a date`); return; }
+        const cur = str(state.assets[id]?.fields?.[def.name] || '');
+        if (nv !== cur){ ch['f:' + def.name] = nv; lines.push(`${nm}: ${def.name} ${def.type === 'date' ? show('due', cur) : show('', cur)} → ${def.type === 'date' ? show('due', nv) : show('', nv)}`); }
+      });
+      if (Object.keys(ch).length) ops.push({kind:'a', id, ch});
+    }
+    if (na) problems.push(`${na} value${na === 1 ? ' was' : 's were'} typed in fields that don't apply to that asset's category`);
+    const SF = [['What', 'name', v => str(v) || null], ['Repeats every', 'every', v => { if (str(v) === '') return ''; const n = Math.round(+str(v)); return n >= 1 ? String(n) : null; }],
+      ['Unit', 'unit', v => { const s = str(v).toLowerCase(); return SCHED_UNITS.find(([u]) => u === s || u === s + 's')?.[0] ?? null; }],
+      ['Remind days before', 'lead', v => { if (str(v) === '') return '0'; const n = Math.round(+str(v)); return n >= 0 ? String(n) : null; }],
+      ['Last done', 'last', parseDay], ['Next due', 'next', parseDay]];
+    const S = tableOf(sheetOf(book, 'Schedules')), SB = baseOf(sheetOf(book, 'base_Schedules')), idx = new Map(schedList().map(x => [x.sc.id, x]));
+    if (S) for (const o of S.rows){
+      const {id, get, touched} = reader(S, SB, o);
+      if (id){
+        const x = idx.get(id); if (!x){ problems.push(`Schedules row ${o.n} (${str(get('What'))}): that schedule was removed in the app`); continue; }
+        const {aid, sc} = x, ch = {}, who = nameOf(aid) + ' · ' + sc.name;
+        for (const [h, k, parse] of SF){
+          if (!touched(h, k === 'last' || k === 'next')) continue;
+          const v = get(h); if (str(v) === '' && (k === 'name' || k === 'unit')) continue;
+          const nv = parse(v); if (nv === null){ problems.push(`Schedules row ${o.n} (${who}): ${h} "${str(v)}" isn't ${want[k]}`); continue; }
+          const cur = k === 'every' ? (sc.every ? String(sc.every) : '') : k === 'lead' ? String(sc.lead ?? 0) : (sc[k] || '');
+          if (nv !== cur){ ch[k] = nv; lines.push(`${who}: ${h} ${show(k, k === 'every' || k === 'lead' ? cur || '(none)' : cur)} → ${show(k, k === 'every' || k === 'lead' ? nv || '(none)' : nv)}`); }
+        }
+        if (('last' in ch || 'every' in ch || 'unit' in ch) && !('next' in ch)){ const e = 'every' in ch ? ch.every : sc.every, l = 'last' in ch ? ch.last : sc.last;
+          if (e && l) lines.push(`${who}: Next due will become ${fmtDay(addInterval(l, +e, ch.unit || sc.unit || 'months'))}`); }
+        if (Object.keys(ch).length) ops.push({kind:'s', aid, sid: id, ch});
+      } else {
+        const name = str(get('What')), aid = findAsset(get('Asset'));
+        if (!aid){ problems.push(`Schedules row ${o.n} (${name || 'no name'}): a new schedule needs an Asset from the list`); continue; }
+        if ((state.assets[aid]?.schedules || []).some(sc => sc.name.toLowerCase() === (name || 'Maintenance').toLowerCase())){ problems.push(`Schedules row ${o.n} (${name}): ${L.get(aid)} already has this schedule (imported before?). Export again to edit it.`); continue; }
+        const f = {name: name || 'Maintenance'};
+        for (const [h, k, parse] of SF.slice(1)){ const v = get(h); if (v === undefined || str(v) === '') continue; const nv = parse(v);
+          if (nv === null) problems.push(`Schedules row ${o.n} (${f.name}): ${h} "${str(v)}" isn't ${want[k]}`); else f[k] = nv; }
+        ops.push({kind:'snew', aid, f}); lines.push(`New schedule: ${f.name} on ${L.get(aid)}`);
+      }
+    }
+    const c = k => ops.filter(o => o.kind === k).length, plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+    const summary = [c('t') && plural(c('t'), 'task') + ' updated', c('tnew') && plural(c('tnew'), 'new task'), c('a') && plural(c('a'), 'asset') + ' updated',
+      c('s') && plural(c('s'), 'schedule') + ' updated', c('snew') && plural(c('snew'), 'new schedule')].filter(Boolean);
+    if (!T && !AS && !S) problems.push('This workbook has no Tasks, Assets or Schedules sheet. Export from the app first, edit that file, then import it.');
+    return {file, ops, lines, problems, summary};
+  }
+  async function importFile(file){
+    let book; try { book = await XL.read(await file.arrayBuffer()); } catch(e){ toast('Could not read that file: ' + e.message); return; }
+    preview = plan(book, file.name); render();
+  }
+  function applyImport(){
+    const p = preview; if (!p) return;
+    const before = snapStr(); let n = 0;
+    for (const op of p.ops){
+      if (op.kind === 't'){ const t = taskById(op.id); if (t) for (const k of ['assetId', 'title', 'typeId', 'status', 'assignee', 'due', 'priority']) if (k in op.ch && setTask(t, k, op.ch[k])) n++; }
+      else if (op.kind === 'tnew'){ if (els[op.f.assetId]){ makeTask(op.f); n++; } }
+      else if (op.kind === 'a'){ if (els[op.id]) for (const [k, v] of Object.entries(op.ch)) if (setAsset(op.id, k, v)) n++; }
+      else if (op.kind === 's'){ const sc = state.assets[op.aid]?.schedules?.find(x => x.id === op.sid); if (sc) for (const k of ['name', 'every', 'unit', 'lead', 'last', 'next']) if (k in op.ch && setSched(sc, k, op.ch[k])) n++; }
+      else if (op.kind === 'snew'){ if (els[op.aid]){ addSchedTo(op.aid, op.f); n++; } }
+    }
+    preview = null; resort = true;
+    if (n){ keep(before); changed(); toast('Imported ' + n + ' change' + (n === 1 ? '' : 's')); } else render();
+  }
+
+  /* ---- events ---- */
+  root.addEventListener('click', e => {
+    const el = e.target.closest('[data-tact]'); if (!el || el.tagName === 'INPUT') return;
+    switch (el.dataset.tact){
+      case 'close': close(); break;
+      case 'tab': tab = el.dataset.tab; resort = true; stick.clear(); armedDel = false; wrap.scrollTop = 0; render(); break;
+      case 'status': tStatus = el.dataset.v; stick.clear(); render(); break;
+      case 'sort': { const k = el.dataset.k, s = sort[tab]; sort[tab] = s && s.k === k ? (s.dir > 0 ? {k, dir:-1} : null) : {k, dir:1}; resort = true; render(); break; }
+      case 'open': { const id = el.dataset.id, kind = el.dataset.kind; close(); kind === 't' ? openTask(id) : openAsset(id); break; }
+      case 'viewref': refURL(el.dataset.ref).then(u => { if (u){ $('lbimg').src = u; $('lightbox').hidden = false; } }); break;
+      case 'openfile': if (el.getAttribute('href') === '#'){ e.preventDefault(); toast('Still loading that file. Try again.'); } break;
+      case 'addtask': addTask(); break;
+      case 'addsched': addSched(); break;
+      case 'undo': undoLast(); break;
+      case 'export': try { exportXlsx(); } catch(err){ toast('Export failed: ' + err.message); } break;
+      case 'importpick': $('tv-file').click(); break;
+      case 'apply': applyImport(); break;
+      case 'cancelimport': preview = null; render(); break;
+      case 'clearpick': picked[tab]?.clear(); armedDel = false; render(); break;
+      case 'setdue': { const v = $('tvb-due').value; if (v) bulkTasks('due', v); else toast('Pick a date first'); break; }
+      case 'cleardue': bulkTasks('due', ''); break;
+      case 'shift': bulkTasks('shift', $('tvb-shift').value); break;
+      case 'del': if (armedDel){ armedDel = false; bulkTasks('delete'); } else { armedDel = true; render(); } break;
+      case 'sbulk': bulkScheds(el.dataset.k); break;
+    }
+  });
+  root.addEventListener('input', e => {
+    const el = e.target;
+    if (el.id === 'tv-q'){ q = el.value; render(); }
+    else if (el.dataset.nt) newTask[el.dataset.nt] = el.value;
+    else if (el.dataset.ns) newSched[el.dataset.ns] = el.value;
+  });
+  root.addEventListener('change', e => {
+    const el = e.target, d = el.dataset;
+    if (d.tact === 'addfile'){ const f = el.files?.[0]; if (f) addFile(d.owner, f); return; }
+    if (d.tact === 'import'){ const f = el.files?.[0]; el.value = ''; if (f) importFile(f); return; }
+    if (d.nt){ newTask[d.nt] = el.value; return; }
+    if (d.ns){ newSched[d.ns] = el.value; return; }
+    if (d.pick){ const P = picked[tab]; el.checked ? P.add(d.pick) : P.delete(d.pick); armedDel = false; render(); return; }
+    if (d.pickall){ const P = picked[tab]; visible.forEach(id => el.checked ? P.add(id) : P.delete(id)); armedDel = false; render(); return; }
+    if (el.id === 'tv-cat'){ aCat = el.value; resort = true; render(); return; }
+    if (d.bulk){ if (el.value) bulkTasks(d.bulk, el.value); return; }
+    const row = el.closest('tr[data-kind]'); if (!row || !d.k) return;
+    const before = snapStr(), {kind, id, sid} = row.dataset; let ok = false;
+    if (kind === 't'){ const t = taskById(id); if (t){ ok = setTask(t, d.k, el.value); stick.add(id); } }
+    else if (kind === 'a') ok = setAsset(id, d.k, el.value);
+    else if (kind === 's'){ const sc = state.assets[id]?.schedules?.find(x => x.id === sid); if (sc) ok = setSched(sc, d.k, el.value); }
+    if (ok){ keep(before); changed(); } else setTimeout(render, 0);
+  });
+  root.addEventListener('keydown', e => {
+    const el = e.target;
+    if (e.key !== 'Enter' || e.isComposing || el.tagName === 'TEXTAREA' || el.tagName === 'BUTTON') return;
+    if (el.dataset.nt === 'title'){ e.preventDefault(); newTask.title = el.value; addTask(); return; }
+    if (el.dataset.ns === 'name'){ e.preventDefault(); newSched.name = el.value; addSched(); return; }
+    if (el.tagName === 'INPUT' && el.classList.contains('cell')){                 // Enter moves down a row, Shift+Enter up, like a spreadsheet
+      e.preventDefault(); const td = el.closest('td'), tr = td.parentElement, i = [...tr.children].indexOf(td);
+      const next = e.shiftKey ? tr.previousElementSibling : tr.nextElementSibling, target = next?.children[i]?.querySelector('.cell');
+      if (target) target.focus(); else el.blur();
+    }
+  });
+  root.addEventListener('focusout', () => setTimeout(() => { if (pending && !typing()) render(); }, 60));
+  function esc_(){                                       // Escape inside the table: close the import preview, leave the field, then close the table
+    if (preview){ preview = null; render(); return true; }
+    const ae = document.activeElement;
+    if (ae && root.contains(ae) && ae.matches('input,textarea,select')){ ae.blur(); return true; }
+    close(); return true;
+  }
+  return {show, close, refresh, esc: esc_, isOpen: () => isOpen};
+})();
+
 /* ================= Events ================= */
+$('table-btn').addEventListener('click', () => Table.show());
 $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-level]'); if (b) setLevel(+b.dataset.level); });
 $('place-btn').addEventListener('click', () => { placing = !placing; syncPlacing(); if (placing) toast('Tap the plan where the task goes'); });
 $('place-cancel').addEventListener('click', () => { placing = false; syncPlacing(); });
@@ -1499,6 +2267,7 @@ panel.addEventListener('click', e => {
       if (armed === 'sch:' + sc.id){ a.schedules.splice(+el.dataset.i, 1); armed = null; save(); toast('Schedule removed'); } else armed = 'sch:' + sc.id;
       renderPanel(); break; }
     case 'mode': listMode = el.dataset.mode; renderPanel(); break;
+    case 'table': Table.show(); break;
     case 'atab': assetTab = el.dataset.tab; armed = null; renderPanel(); break;
     case 'opentask': if (lt) openTask(lt.id); break;
     case 'gotoasset': openAsset(el.dataset.asset); break;
@@ -1645,6 +2414,7 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented) return;
   const ae = document.activeElement;
   if (!lb.hidden){ lb.hidden = true; return; }
+  if (Table.isOpen()){ Table.esc(); return; }
   if (placing){ placing = false; syncPlacing(); return; }
   if (ae && ae.matches('input, textarea, select')){ ae.blur(); return; }       // first Esc leaves the field (its change saves)
   if (sel?.kind === 'new' && draft && ($('n-title')?.value || '').trim() && Date.now() - escArmed > 2000){
