@@ -241,11 +241,36 @@ async function runDigest(opts: { force?: boolean; onlyEmail?: string } = {}) {
   return { checked: all.people.length, sent: results };
 }
 
+// View-only share links (public.share_links): GET ?action=share&t=<token> returns the household's data,
+// GET ?action=sharefile&t=<token>&id=<ref id> returns a one-hour signed URL for a photo or file. Read only.
+async function shared(action: string, q: URLSearchParams): Promise<[unknown, number?]> {
+  const t = q.get('t') || '';
+  const link = /^[A-Za-z0-9_-]{16,64}$/.test(t) ? (await rest('share_links?select=token,label&revoked=eq.false&token=eq.' + encodeURIComponent(t)))?.[0] : null;
+  if (!link) return [{ error: 'This view-only link is turned off or not valid. Ask for a new one.' }, 404];
+  if (action === 'share') {
+    try { await rest('share_links?token=eq.' + encodeURIComponent(t), { method: 'PATCH', body: JSON.stringify({ last_used: new Date().toISOString() }) }); } catch { /* not important */ }
+    const records: unknown[] = [];
+    for (let off = 0; ; off += 1000) {
+      const page = await rest('records?select=kind,id,data&deleted=eq.false&kind=in.(task,asset,ref,config)&order=kind,id&limit=1000&offset=' + off) || [];
+      records.push(...page); if (page.length < 1000) break;
+    }
+    return [{ records, label: link.label, at: new Date().toISOString() }];
+  }
+  const id = q.get('id') || '';
+  const ref = (await rest('records?select=data&kind=eq.ref&deleted=eq.false&id=eq.' + encodeURIComponent(id)))?.[0];
+  if (!ref || ref.data?.kind === 'link') return [{ error: 'not found' }, 404];
+  const r = await fetch(SB + '/storage/v1/object/sign/files/' + encodeURIComponent(id), { method: 'POST', headers: { ...srv(), 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 3600 }) });
+  if (!r.ok) return [{ error: 'file ' + r.status }, 502];
+  const s = await r.json();
+  return [{ url: SB + '/storage/v1' + (s.signedURL || s.signedUrl) }];
+}
+
 async function handler(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const action = new URL(req.url).searchParams.get('action') || '';
   try {
     if (action === 'vapid') return json({ publicKey: (await vapidKeys()).publicKey });
+    if (action === 'share' || action === 'sharefile') return json(...await shared(action, new URL(req.url).searchParams));
     if (action === 'test' || action === 'preview') {
       const email = await caller(req); if (!email) return json({ error: 'Sign in as a household member first.' }, 401);
       if (action === 'test') return json(await pushAll({ title: 'Test', body: 'Notifications are working on this device.', url: APP, tag: 'test' }, email));

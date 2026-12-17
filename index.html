@@ -288,6 +288,22 @@ ul.tasks, ul.assets, ul.comments, ul.reflist, ul.setlist { list-style: none; mar
 .updbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom,0px) + 16px); z-index: 70;
   display: flex; gap: 12px; align-items: center; background: var(--ink); color: var(--surface); padding: 8px 8px 8px 14px; border-radius: 12px; font-size: .9rem; max-width: calc(100% - 32px); }
 
+/* View-only share link: everything that edits is hidden */
+.viewbar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; background: var(--accent-soft); border-radius: 10px; padding: 8px 12px; font-size: .88rem; }
+.viewbar strong { font-family: var(--display); }
+.viewbar .grow { flex: 1; }
+.viewbar.err { background: var(--warn-soft); }
+.viewonly #place-btn, .viewonly #settings-btn, .viewonly #table-btn, .viewonly #syncchip, .viewonly .me label, .viewonly #me-select,
+.viewonly .refadd, .viewonly .rdel, .viewonly .linkform, .viewonly .promote, .viewonly #cform, .viewonly #fieldform, .viewonly .attrtools, .viewonly .viewhide,
+.viewonly [data-act="deltask"], .viewonly [data-act="unpromote"], .viewonly [data-act="newtask-asset"], .viewonly [data-act="addsched"], .viewonly [data-act="addattr"],
+.viewonly [data-act="pin-to-asset"], .viewonly [data-act="table"], .viewonly #foot-right { display: none !important; }
+.viewonly .panel :disabled { opacity: 1; color: var(--ink); -webkit-text-fill-color: var(--ink); border-color: transparent; background: transparent; appearance: none; -webkit-appearance: none; cursor: default; }
+.viewonly .panel .check:disabled { cursor: default; }
+.sharelist { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.sharelist li { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 6px; }
+.sharelist .shbtns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.sharelist input { font: 400 13px var(--mono); }
+
 /* Table view: full-screen grid for editing many tasks, assets and schedules at once */
 html.tvopen { overflow: hidden; }
 .tableview { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: flex; flex-direction: column; gap: 10px;
@@ -373,6 +389,7 @@ table.grid { border-collapse: separate; border-spacing: 0; font-size: .86rem; mi
     </div>
   </header>
 
+  <div class="viewbar" id="viewbar" hidden></div>
   <div class="filterbar" id="filterbar" aria-label="Filters"></div>
 
   <section class="mapcard" aria-label="Floor plan">
@@ -451,6 +468,18 @@ const when = ts => new Date(ts).toLocaleString(undefined,{month:'short',day:'num
 const fmtSize = b => b < 1024 ? b+' B' : b < 1048576 ? (b/1024).toFixed(0)+' KB' : (b/1048576).toFixed(1)+' MB';
 const host = u => { try { return new URL(u).hostname.replace(/^www\./,''); } catch(e){ return u; } };
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+/* View-only share link (#view=<token>): a read-only copy of the household's synced data, no sign-in.
+   The home-screen icon drops the #, so the token is remembered on this device (unless someone is signed in here). */
+const VIEW = (() => {
+  const m = location.hash.match(/view=([A-Za-z0-9_-]{16,64})/);
+  try {
+    if (m){ localStorage.setItem('ebTwin.view', m[1]); return m[1]; }
+    const t = localStorage.getItem('ebTwin.view');
+    if (t && !localStorage.getItem('ebTwin.session')) return t;
+  } catch(e){ if (m) return m[1]; }
+  return null;
+})();
+addEventListener('hashchange', () => { const m = location.hash.match(/view=([A-Za-z0-9_-]{16,64})/); if (m && m[1] !== VIEW) location.reload(); });
 function toast(msg){ const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(()=>t.hidden = true, 2600); }
 
 const area = p => Math.abs(p.reduce((s,a,i)=>{ const b = p[(i+1)%p.length]; return s + a[0]*b[1]-b[0]*a[1]; }, 0))/2;
@@ -500,6 +529,7 @@ function dbClear(store){
 }
 let saveTimer;
 function save(){
+  if (VIEW) return;                              // view-only: nothing is ever saved or synced
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => { if (!(await dbPut('kv','state', state))) toast('Could not save on this device.'); Cloud.queue(); }, 200);
 }
@@ -674,13 +704,20 @@ const Cloud = (() => {
     const r = await api('/functions/v1/daily-digest?action=' + action, {method: opt.method || 'POST', headers:{'Content-Type':'application/json'}, body: opt.method === 'GET' ? undefined : '{}'});
     return r.json();
   }
-  return {init, queue, sync, sendCode, verify, signOut, forget, fetchFile, api, fn, on: () => on(), email: () => sess?.email, status: () => status, err: () => lastErr};
+  async function view(action, extra = ''){           // view-only link: read through the Edge Function, no sign-in
+    const r = await fetch(URL0 + '/functions/v1/daily-digest?action=' + action + '&t=' + encodeURIComponent(VIEW) + extra, {headers:{apikey:KEY}});
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status); return j;
+  }
+  return {init, queue, sync, sendCode, verify, signOut, forget, fetchFile, api, fn, view, apply, on: () => on(), email: () => sess?.email, status: () => status, err: () => lastErr};
 })();
 
 const urlCache = new Map();
 async function refURL(id){
   if (urlCache.has(id)) return urlCache.get(id);
-  let b = await dbGet('files', id); if (!b && state.refs[id] && state.refs[id].kind !== 'link') b = await Cloud.fetchFile(id); if (!b) return null;
+  let b = await dbGet('files', id);
+  if (!b && VIEW && state.refs[id] && state.refs[id].kind !== 'link'){ try { const {url} = await Cloud.view('sharefile', '&id=' + encodeURIComponent(id)); b = await (await fetch(url)).blob(); await dbPut('files', id, b); } catch(e){ return null; } }
+  else if (!b && state.refs[id] && state.refs[id].kind !== 'link') b = await Cloud.fetchFile(id);
+  if (!b) return null;
   const u = URL.createObjectURL(b); urlCache.set(id, u); return u;
 }
 function hydrate(root){
@@ -1042,7 +1079,7 @@ svg.addEventListener('pointermove', e => {
   if (!ptrs.has(e.pointerId) || !gest) return;
   ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
   if (gest.type === 'tap' && Math.hypot(e.clientX-gest.sx, e.clientY-gest.sy) > 6){
-    gest.type = (gest.pin && sel?.kind === 'task' && sel.id === gest.pin && !placing) ? 'drag' : 'pan';
+    gest.type = (!VIEW && gest.pin && sel?.kind === 'task' && sel.id === gest.pin && !placing) ? 'drag' : 'pan';
   }
   const v = views[levelIdx];
   if (gest.type === 'pan'){
@@ -1174,7 +1211,7 @@ function listView(){
       <button type="button" class="textbtn accent" data-act="table">Edit many at once in the table view (with Excel export)</button>
       ${byLevel.length ? byLevel.map(g => `<div class="group"><h3>${esc(g.L.name)}</h3><ul class="tasks">${g.items.map(t => taskRow(t)).join('')}</ul></div>`).join('')
         : '<p class="empty">No tasks match these filters. Use + Task to drop one on the plan, or tap a room.</p>'}
-      <p class="foot">${Cloud.on() ? 'Synced across your signed-in devices.' : 'Saved on this device only. Sign in to sync with your other devices.'}</p>`;
+      <p class="foot">${VIEW ? 'View only. You can look around and open anything, but changes are made in the household app.' : Cloud.on() ? 'Synced across your signed-in devices.' : 'Saved on this device only. Sign in to sync with your other devices.'}</p>`;
   }
   const groups = model.levels.map((L,li) => {
     const row = id => { const n = openCount(id); return `<li><button type="button" class="arow" data-act="gotoasset" data-asset="${id}"><span>${esc(nameOf(id))}<span class="kind">${esc(catOf(id))}</span></span><span class="count${n?'':' zero'}">${n}</span></button></li>`; };
@@ -1226,7 +1263,7 @@ function taskView(t){
       <label class="f">Priority<select id="t-pri" data-tf="priority">${opt('high','High',t.priority)}${opt('med','Medium',t.priority)}${opt('low','Low',t.priority)}</select></label>
       <label class="f">Asset<select id="t-asset" data-tf="assetId">${opt('','No asset (location only)',t.assetId||'')}${assetOpts.map(id => opt(id, nameOf(id), t.assetId||'')).join('')}</select></label>
     </div>
-    <p class="hint">Drag this task's pin on the plan to mark the exact spot.${t.assetId ? ` <button type="button" class="textbtn accent" data-act="pin-to-asset">Move pin to ${esc(nameOf(t.assetId))}</button>` : ''}${t.assetId ? ` <button type="button" class="textbtn accent" data-act="gotoasset" data-asset="${t.assetId}">Open asset</button>` : ''}</p>
+    <p class="hint${VIEW ? ' viewhide' : ''}">Drag this task's pin on the plan to mark the exact spot.${t.assetId ? ` <button type="button" class="textbtn accent" data-act="pin-to-asset">Move pin to ${esc(nameOf(t.assetId))}</button>` : ''}${t.assetId ? ` <button type="button" class="textbtn accent" data-act="gotoasset" data-asset="${t.assetId}">Open asset</button>` : ''}</p>
     ${refsSection('task:'+t.id, t.refs)}
     <section class="sect"><h3>Comments <span class="n">${t.comments.filter(c=>!c.sys).length}</span></h3>
       ${comments ? `<ul class="comments">${comments}</ul>` : '<p class="empty">No comments yet.</p>'}
@@ -1346,6 +1383,35 @@ function newView(){
 }
 
 let signinEmail = '', codeSent = false;
+
+/* ---------- View-only share links (Settings) ---------- */
+let shares = null, sharesLoading = false;
+const shareURL = t => location.origin + location.pathname + '#view=' + t;
+async function loadShares(){
+  if (!Cloud.on() || sharesLoading) return; sharesLoading = true;
+  try { shares = await (await Cloud.api('/rest/v1/share_links?select=token,label,created_at,last_used&revoked=eq.false&order=created_at.desc')).json(); }
+  catch(e){ shares = {error: e.message}; }
+  sharesLoading = false; if (sel?.kind === 'settings' && !document.activeElement?.closest('#share-sect')) renderPanel();
+}
+function shareSection(){
+  if (!Cloud.on()) return '';
+  let body;
+  if (!shares){ setTimeout(loadShares, 0); body = '<p class="hint">Loading…</p>'; }
+  else if (shares.error) body = `<p class="syncerr">${/share_links|relation|schema cache/i.test(shares.error) ? 'Share links are not set up in Supabase yet (run supabase/share_links.sql).' : esc(shares.error)}</p>`;
+  else body = shares.length ? `<ul class="sharelist">${shares.map(l => `<li>
+      <strong>${esc(l.label || 'View-only link')}</strong>
+      <span class="hint">Made ${esc(new Date(l.created_at).toLocaleDateString(undefined, {month:'short', day:'numeric'}))} · ${l.last_used ? 'last opened ' + esc(when(Date.parse(l.last_used))) : 'not opened yet'}</span>
+      <label class="vh" for="sh-${esc(l.token)}">Link</label><input id="sh-${esc(l.token)}" readonly value="${esc(shareURL(l.token))}" onfocus="this.select()">
+      <div class="shbtns"><button type="button" class="ghost" data-act="sharecopy" data-t="${esc(l.token)}">Copy link</button>
+        ${navigator.share ? `<button type="button" class="ghost" data-act="sharesend" data-t="${esc(l.token)}">Send…</button>` : ''}
+        <button type="button" class="textbtn danger" data-act="shareoff" data-t="${esc(l.token)}">${armed === 'share:' + l.token ? 'Tap again to turn this link off' : 'Turn off'}</button></div></li>`).join('')}</ul>`
+    : '<p class="empty">No links yet.</p>';
+  return `<section class="sect" id="share-sect"><h3>Share a view-only link</h3>
+    <p class="hint">For someone who isn't set up yet: the link opens the plan, 3D model, tasks, asset details and photos, always up to date, with no sign-in. They can't change anything.</p>
+    ${body}
+    <form class="fieldadd" id="shareform" style="grid-template-columns:minmax(0,1fr) auto"><label class="vh" for="sh-label">Who it's for</label><input id="sh-label" placeholder="Who it's for, e.g. Wife's phone" autocomplete="off"><button class="ghost" type="submit">Make link</button></form>
+    <p class="hint">Anyone who has a link can see everything in the app, including vehicle VINs and plates. Turn a link off when it's no longer needed.</p></section>`;
+}
 
 /* ---------- Notifications (push) ---------- */
 let pushState = 'checking', pushBusy = false;
@@ -1471,6 +1537,7 @@ function settingsView(){
       <form class="fieldadd" id="personform" style="grid-template-columns:minmax(0,1fr) auto"><label class="vh" for="np-name">New person</label><input id="np-name" placeholder="Add a person" required autocomplete="off"><button class="ghost" type="submit">Add</button></form>
     </section>
     ${syncSection()}
+    ${shareSection()}
     ${notifSection()}
     <section class="sect"><h3>This device</h3>
       <p class="hint">${Cloud.on() ? 'This device keeps a copy so the app works offline. Erasing it signs this device out; your synced data stays in the cloud.' : 'Tasks, references, and asset details are stored in this browser until you sign in.'}</p>
@@ -1488,6 +1555,7 @@ function renderPanel(){
   else h = listView();
   if (sel) h = `<button type="button" class="clearsel" data-act="home" title="Clear selection (Esc)" aria-label="Clear selection and go back to all tasks">✕</button>` + h;
   panel.innerHTML = h; hydrate(panel);
+  if (VIEW) panel.querySelectorAll('input, select, textarea, .check').forEach(e => e.disabled = true);
 }
 
 function renderFilters(){
@@ -2244,7 +2312,7 @@ $('place-cancel').addEventListener('click', () => { placing = false; syncPlacing
 $('zin').addEventListener('click', () => dim === '3d' ? V3.zoom(1.4) : zoomCenter(1.5));
 $('zout').addEventListener('click', () => dim === '3d' ? V3.zoom(1/1.4) : zoomCenter(1/1.5));
 $('zfit').addEventListener('click', () => dim === '3d' ? V3.fit() : animateTo({...fits[levelIdx]}));
-$('settings-btn').addEventListener('click', () => { if (settingsOpen) goBack(); else { go({kind:'settings'}); refreshPushState(); loadPrefs(); } });
+$('settings-btn').addEventListener('click', () => { if (settingsOpen) goBack(); else { shares = null; go({kind:'settings'}); refreshPushState(); loadPrefs(); } });
 $('me-select').addEventListener('change', e => { state.me = e.target.value; save(); renderPanel(); toast('You are ' + state.me); });
 $('filterbar').addEventListener('click', e => {
   const t = e.target.closest('[data-ft]'), s = e.target.closest('[data-fs]');
@@ -2256,6 +2324,7 @@ $('filterbar').addEventListener('change', e => { if (e.target.id === 'f-who'){ f
 panel.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'INPUT') return;
   const act = el.dataset.act, li = el.closest('[data-task]'), lt = li && taskById(li.dataset.task);
+  if (VIEW && !['back','home','mode','atab','opentask','gotoasset','viewref','openfile'].includes(act)) return;
   const cur = sel?.kind === 'task' ? taskById(sel.id) : null;
   switch (act){
     case 'back': goBack(); break;
@@ -2294,6 +2363,13 @@ panel.addEventListener('click', e => {
     case 'deltype': state.types.splice(+el.dataset.i, 1); if (!state.types.find(t => t.id === fType)) fType = 'all'; save(); renderFilters(); renderPanel(); queueOverlay(); break;
     case 'delperson': state.people.splice(+el.dataset.i, 1); if (!state.people.includes(state.me)) state.me = state.people[0]; save(); renderFilters(); renderPanel(); break;
     case 'syncnow': Cloud.sync(); break;
+    case 'sharecopy': { const u = shareURL(el.dataset.t);
+      (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Link copied'), () => { const i = document.getElementById('sh-' + el.dataset.t); i?.focus(); i?.select(); toast('Select the link and copy it'); }); break; }
+    case 'sharesend': navigator.share({title:'EB House Twin (view only)', text:'Our house tasks, view only:', url: shareURL(el.dataset.t)}).catch(() => {}); break;
+    case 'shareoff': if (armed === 'share:' + el.dataset.t){ armed = null;
+        Cloud.api('/rest/v1/share_links?token=eq.' + encodeURIComponent(el.dataset.t), {method:'PATCH', headers:{'Content-Type':'application/json', Prefer:'return=minimal'}, body: JSON.stringify({revoked:true})})
+          .then(() => { toast('Link turned off'); shares = null; renderPanel(); }, err => toast('Could not turn it off: ' + err.message)); }
+      else { armed = 'share:' + el.dataset.t; renderPanel(); } break;
     case 'npday': { const d = +el.dataset.d, i = nprefs.days.indexOf(d); if (i >= 0) nprefs.days.splice(i, 1); else nprefs.days.push(d); nprefs.days.sort();
       savePrefs(); renderPanel(); break; }
     case 'npdays': nprefs.days = el.dataset.v === 'wk' ? [1,2,3,4,5] : [0,1,2,3,4,5,6]; savePrefs(); renderPanel(); break;
@@ -2310,6 +2386,7 @@ panel.addEventListener('click', e => {
 });
 
 panel.addEventListener('change', e => {
+  if (VIEW) return;
   const el = e.target;
   if (el.dataset.act === 'addfile'){ const f = el.files?.[0]; if (f) addFile(el.dataset.owner, f); return; }
   if (el.dataset.np && nprefs){
@@ -2356,7 +2433,7 @@ panel.addEventListener('change', e => {
 });
 
 panel.addEventListener('submit', e => {
-  e.preventDefault(); const f = e.target;
+  e.preventDefault(); if (VIEW) return; const f = e.target;
   if (f.id === 'signin-email'){
     signinEmail = $('si-email').value.trim(); const b = f.querySelector('button'); b.disabled = true;
     Cloud.sendCode(signinEmail).then(() => { codeSent = true; renderPanel(); $('si-code')?.focus(); toast('Code sent to ' + signinEmail); })
@@ -2396,6 +2473,13 @@ panel.addEventListener('submit', e => {
     const defs = state.catFields[cat] || (state.catFields[cat] = []);
     if (defs.some(d => d.name.toLowerCase() === name.toLowerCase()) || name.toLowerCase() === 'notes'){ toast('That field already exists.'); return; }
     defs.push({name, type:$('nf-type').value}); save(); renderPanel(); toast('Field added to every ' + cat); return;
+  }
+  if (f.id === 'shareform'){
+    const label = $('sh-label').value.trim() || 'View-only link', b = f.querySelector('button'); b.disabled = true;
+    const token = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    Cloud.api('/rest/v1/share_links', {method:'POST', headers:{'Content-Type':'application/json', Prefer:'return=minimal'}, body: JSON.stringify({token, label})})
+      .then(() => { toast('Link made. Copy it or send it.'); shares = null; renderPanel(); }, err => { b.disabled = false; toast('Could not make a link: ' + err.message); });
+    return;
   }
   if (f.id === 'typeform'){
     const name = $('nt-name').value.trim(); if (!name) return;
@@ -2679,7 +2763,7 @@ const V3 = (() => {
       canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY, b:e.button});
       last = state_(); if (ptrs.size === 1){ start = {x:e.clientX, y:e.clientY, moved:false};
         const pid = !placing && sel?.kind === 'task' ? pickPin(e.clientX, e.clientY) : null;
-        drag = pid && pid === sel.id ? {id:pid} : null; }
+        drag = !VIEW && pid && pid === sel.id ? {id:pid} : null; }
       canvas.classList.add('dragging');
     });
     canvas.addEventListener('pointermove', e => {
@@ -2764,6 +2848,45 @@ function setDim(d){
 $('dimseg').addEventListener('click', e => { const b = e.target.closest('[data-dim]'); if (b && b.dataset.dim !== dim) setDim(b.dataset.dim); });
 
 
+/* ================= View-only boot ================= */
+let viewAt = 0, viewErr = '';
+async function loadView(){
+  try {
+    const j = await Cloud.view('share');
+    state = defaults({liveStart: 1});
+    j.records.forEach(r => Cloud.apply(r.kind + ':' + r.id, r.data));
+    defaults(state); state.me = '';
+    viewAt = Date.now(); viewErr = '';
+  } catch(e){ viewErr = e.message; if (!state) state = defaults({liveStart: 1}); }
+  const bar = $('viewbar'); bar.hidden = false; bar.classList.toggle('err', !!viewErr);
+  bar.innerHTML = viewErr
+    ? `<span>${/HTTP|fetch|network/i.test(viewErr) && viewAt ? 'Could not refresh: ' + esc(viewErr) : esc(viewErr)}</span><span class="grow"></span><button type="button" class="ghost" data-vb="reload">Try again</button><button type="button" class="textbtn" data-vb="leave">Leave view-only</button>`
+    : `<span><strong>View only</strong> · updated ${esc(new Date(viewAt).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'}))}</span><span class="grow"></span><button type="button" class="ghost" data-vb="reload">Refresh</button><button type="button" class="textbtn" data-vb="leave">Leave view-only</button>`;
+}
+async function refreshView(){
+  await loadView();
+  if (sel?.kind === 'task' && !taskById(sel.id)) sel = null;
+  renderAll(); if (dim === '3d' && V3.ready){ V3.paint(); V3.pins(); }
+}
+async function bootView(){
+  document.documentElement.classList.add('viewonly');
+  $('subline').textContent = 'Loading…';
+  await loadView();
+  levelIdx = Math.max(0, model.levels.findIndex(l => l.kind === 'floor'));
+  svg.style.aspectRatio = fits[levelIdx].w + ' / ' + fits[levelIdx].h;
+  renderAll();
+  $('viewbar').addEventListener('click', e => {
+    const b = e.target.closest('[data-vb]'); if (!b) return;
+    if (b.dataset.vb === 'reload') refreshView().then(() => toast(viewErr ? viewErr : 'Up to date'));
+    else { try { localStorage.removeItem('ebTwin.view'); } catch(err){} location.replace(location.pathname); }
+  });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - viewAt > 60000) refreshView(); });
+  setInterval(() => { if (document.visibilityState === 'visible') refreshView(); }, 300000);
+  let d0 = '2d'; try { d0 = localStorage.getItem('ebTwin.dim') || '2d'; } catch(e){}
+  if (d0 === '3d') setDim('3d');
+  try { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); } catch(e){}
+}
+
 /* ================= Boot ================= */
 (async function boot(){
   try {
@@ -2774,6 +2897,7 @@ $('dimseg').addEventListener('click', e => { const b = e.target.closest('[data-d
     $('subline').textContent = 'Model not loaded.'; return;
   }
   indexModel();
+  if (VIEW) return bootView();
   idb = await openDB();
   let s = await dbGet('kv', 'state');
   if (!s) s = await migrateV2();
