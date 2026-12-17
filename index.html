@@ -154,6 +154,11 @@ h1 { font-family: var(--display); font-size: 1.6rem; margin: 0; letter-spacing: 
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 14px; min-width: 0; align-self: start; }
 .panel h2 { font-family: var(--display); font-size: 1.3rem; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
 .eyebrow { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.panel { position: relative; }
+.clearsel { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--muted); font: 600 15px/1 var(--body); cursor: pointer; z-index: 2; }
+.clearsel:hover { color: var(--ink); border-color: var(--muted); }
+.clearsel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.panel > .clearsel + * { padding-right: 40px; }
 .backbtn { border: 0; background: none; color: var(--accent); font: 600 .85rem var(--body); padding: 0; cursor: pointer; width: fit-content; }
 .meta { color: var(--muted); margin: 2px 0 0; font-size: .86rem; }
 .hint { color: var(--muted); font-size: .8rem; margin: 0; }
@@ -943,7 +948,7 @@ function handleTap(g){
   }
   if (g.pin){ openTask(g.pin, {fromPlan:true}); return; }
   const a = g.target.closest && g.target.closest('[data-id]');
-  if (a) openAsset(a.dataset.id, {fromPlan:true});
+  if (a) openAsset(a.dataset.id, {fromPlan:true}); else if (sel && sel.kind !== 'new') goHome();
 }
 function finishDrag(t){
   t.roomId = roomAt(t.level, t.x, t.y);
@@ -1221,6 +1226,7 @@ function renderPanel(){
   else if (sel.kind === 'new' && draft) h = newView();
   else if (sel.kind === 'settings') h = settingsView();
   else h = listView();
+  if (sel) h = `<button type="button" class="clearsel" data-act="home" title="Clear selection (Esc)" aria-label="Clear selection and go back to all tasks">✕</button>` + h;
   panel.innerHTML = h; hydrate(panel);
 }
 
@@ -1296,6 +1302,7 @@ panel.addEventListener('click', e => {
   const cur = sel?.kind === 'task' ? taskById(sel.id) : null;
   switch (act){
     case 'back': goBack(); break;
+    case 'home': goHome(); break;
     case 'mode': listMode = el.dataset.mode; renderPanel(); break;
     case 'atab': assetTab = el.dataset.tab; armed = null; renderPanel(); break;
     case 'opentask': if (lt) openTask(lt.id); break;
@@ -1412,7 +1419,19 @@ panel.addEventListener('submit', e => {
 });
 const lb = $('lightbox');
 lb.addEventListener('click', e => { if (e.target.id !== 'lbimg') lb.hidden = true; });
-document.addEventListener('keydown', e => { if (e.key === 'Escape'){ lb.hidden = true; if (placing){ placing = false; syncPlacing(); } } });
+/* Escape: close what's on top first; then clear the selection; with nothing selected, fit the view */
+let escArmed = 0;
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return;
+  const ae = document.activeElement;
+  if (!lb.hidden){ lb.hidden = true; return; }
+  if (placing){ placing = false; syncPlacing(); return; }
+  if (ae && ae.matches('input, textarea, select')){ ae.blur(); return; }       // first Esc leaves the field (its change saves)
+  if (sel?.kind === 'new' && draft && ($('n-title')?.value || '').trim() && Date.now() - escArmed > 2000){
+    escArmed = Date.now(); toast('Press Esc again to discard this new task'); return; }
+  if (sel || back.length){ goHome(); return; }
+  if (dim === '3d') V3.fit(); else animateTo({...fits[levelIdx]});
+});
 
 /* ================= 3D view ================= */
 // Loaded the first time someone switches to 3D. Shares selection, tasks and
@@ -1715,7 +1734,7 @@ const V3 = (() => {
   }
   function tap(cx, cy){
     if (!placing){ const pid = pickPin(cx, cy); if (pid){ openTask(pid, {fromPlan:true, keepLevel:true}); return; } }
-    const h = pickSurface(cx, cy); if (!h) return;
+    const h = pickSurface(cx, cy); if (!h){ if (!placing && sel && sel.kind !== 'new') goHome(); return; }
     if (placing){
       const p = h.point, loc = locate(h), back_ = 0.15;
       startDraft({level: loc.level, keepLevel: true, x: p.x - h.dir.x*back_, y: p.z - h.dir.z*back_, z: p.y - h.dir.y*back_, assetId: (h.id && isAsset(h.id)) ? h.id : ''});
