@@ -309,11 +309,35 @@ LAYERS = [  # name, color, opacity, visible by default
     ('Ceilings', '#F3F2EE', 1.0, False), ('Windows', '#7FA6C8', 0.75, True), ('Doors', '#A8743F', 1.0, True),
     ('Stairs', '#B79C7A', 1.0, True), ('Equipment', '#D9602A', 1.0, True)]
 
+MAX_TRIS = 12000
+def simplify(tris, limit=MAX_TRIS):
+    """Vertex clustering: merge corners that share a grid cell into their average point, then drop
+    triangles that collapse or repeat. The grid grows until the object fits the limit (from 1/2 inch)."""
+    cell = 0.04
+    while True:
+        acc = {}
+        for tri in tris:
+            for p in tri:
+                q = (round(p[0] / cell), round(p[1] / cell), round(p[2] / cell))
+                s_ = acc.get(q)
+                if s_ is None: acc[q] = [p[0], p[1], p[2], 1]
+                else: s_[0] += p[0]; s_[1] += p[1]; s_[2] += p[2]; s_[3] += 1
+        out, seen = [], set()
+        for tri in tris:
+            q = tuple((round(p[0] / cell), round(p[1] / cell), round(p[2] / cell)) for p in tri)
+            if q[0] == q[1] or q[1] == q[2] or q[0] == q[2]: continue
+            key = tuple(sorted(q))
+            if key in seen: continue
+            seen.add(key); out.append(tuple((acc[c][0] / acc[c][3], acc[c][1] / acc[c][3], acc[c][2] / acc[c][3]) for c in q))
+        if len(out) <= limit or cell > 1: return out
+        cell *= 1.25
+
 def main(src, dst):
     M.E = M.load(src); E = M.E
     by = {}
     for k, (t, a) in E.items(): by.setdefault(t, []).append(k)
     groups = {name: [] for name, *_ in LAYERS}      # layer -> [(app id or None, triangles)]
+    nested = M.nested_parts(by)                     # parts nested in a family select as their host
 
     # "EBTwin:" Comments tags (present when the export includes Revit property sets)
     comments = {}
@@ -392,7 +416,7 @@ def main(src, dst):
             n = name_of(k)
             if re.search(r'muntin|trim-', n, re.I): add('Windows', None, product_tris(E[k][1]))
             elif n.startswith('Chimney') or tag(k) == 'Chimney': add('Walls', 'el:Chimney', product_tris(E[k][1]))
-            elif not re.search(r'model text|^text', n, re.I): add('Equipment', E[k][1][0], product_tris(E[k][1]))
+            elif not re.search(r'model text|^text', n, re.I): add('Equipment', nested.get(E[k][1][0], E[k][1][0]), product_tris(E[k][1]))
 
     lot = M.lot_outline(by)
     if lot:
@@ -407,6 +431,10 @@ def main(src, dst):
         # selectable pieces first so their triangle ranges are contiguous per id
         by_id = {}
         for ident, tris in items: by_id.setdefault(ident, []).extend(tris)
+        for ident in list(by_id):                   # very detailed objects (cars) are simplified to keep phones fast
+            if ident is not None and len(by_id[ident]) > MAX_TRIS:
+                before = len(by_id[ident]); by_id[ident] = simplify(by_id[ident])
+                print('  simplified %s: %d -> %d triangles' % (ident, before, len(by_id[ident])))
         flat = []; parts = []; n_ = 0
         for ident, tris in sorted(by_id.items(), key=lambda kv: (kv[0] is None, str(kv[0]))):
             if ident is not None: parts.append([ident, n_, len(tris)])

@@ -340,7 +340,7 @@ const DEFAULT_CAT_FIELDS = {
   'Furniture': [F('Purchased','date'), F('Cost'), F('Store')],
   'Door / window': [F('Manufacturer'), F('Model'), F('Size'), F('Install date','date')],
   'Structure': [F('Material'), F('Install date','date'), F('Installer')],
-  'Vehicle': [F('Year / make / model'), F('VIN'), F('Plate'), F('Mileage'), F('Oil type'), F('Registration due','date')],
+  'Vehicle': [F('Year / make / model'), F('Mileage'), F('Last oil change (mi)'), F('Next oil change (mi)'), F('Oil type / qty / socket'), F('Oil filter'), F('Air filter'), F('Tag renewal / emissions','date'), F('VIN'), F('Plate')],
   'Landscape': [F('Species / type'), F('Planted','date')], 'Other': BASE };
 const MAX_FILE = 25 * 1024 * 1024;
 

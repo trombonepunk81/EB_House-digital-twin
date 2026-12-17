@@ -1,6 +1,6 @@
 // EB House Twin service worker: makes the app open offline and launch fast.
 // Bump VERSION whenever index.html changes so phones pick up the new version.
-const VERSION = 'ebtwin-v7';
+const VERSION = 'ebtwin-v8';
 const SHELL = ['./', 'index.html', '3d.html', 'model.json', 'mesh.json', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-64.png'];
 

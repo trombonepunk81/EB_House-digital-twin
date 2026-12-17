@@ -256,20 +256,47 @@ SKIP_NAMES = re.compile(r'muntin|trim-|model text|^text|chimney', re.I)
 # Names are matched after underscores and dashes become spaces, so
 # "Mechanical_Equipment_Heaters-Rheem-Electric_Water_Heater" still reads as a water heater.
 CATEGORY_WORDS = [
+    ('Vehicle',     r'vehicle|\bcar\b|truck|\bvan\b|\bsuv\b|sedan|\bhonda\b|\bford\b|toyota|chevrolet|\bchevy\b|subaru|nissan|hyundai|\bkia\b|tesla|\bjeep\b|mazda|volkswagen|\bvw\b|\bbmw\b|lexus|acura|transit|minivan|motorcycle|scooter|\bboat\b|trailer'),
     ('Furniture',   r'cabinet|counter ?top|casework|vanity counter|bed\b|sofa|couch|chair|table|desk|dresser|shelf|bookcase|nightstand'),
-    ('Plumbing',    r'water heater|toilet|water closet|sink|lavatory|bath ?tub|\btub\b|shower|faucet|hose bib|sump|softener|plumbing'),
+    ('Plumbing',    r'water heater|toilet|water closet|sink|lavatory|bath ?tub|\btub\b|shower|faucet|hose bib|sump|softener|filtration|water filter|\\bro system|reverse osmosis|plumbing'),
     ('HVAC',        r'air conditioner|air conditioning|furnace|air handler|\bahu\b|fan coil|condens|heat pump|hvac|thermostat|diffuser|mini ?split|blower|\bgs\d'),
     ('Appliance',   r'refrigerator|fridge|\brange\b|oven|stove|cooktop|dishwasher|microwave|washer|washing|jet clean|dryer|freezer|\bhood\b|disposal|grill|smoker|appliance'),
     ('Electrical',  r'panel|breaker|\bmeter\b|switchboard|subpanel|outlet|receptacle|generator|electrical'),
     ('Electronics', r'\btv\b|television|router|speaker|computer|camera|doorbell'),
 ]
 # Short, readable names for the app (the full Revit family/type stays as "type")
-FRIENDLY = [('counter ?top','Countertop'), ('cabinet','Cabinet'), ('water heater','Water heater'), ('fan coil','Air handler'), ('air handler','Air handler'), ('mini ?split|asuh|fujitsu','Mini-split'),
+FRIENDLY = [('water filtration|water filter|filtration system','Water filter'), ('water softener|softener','Water softener'), ('counter ?top','Countertop'), ('cabinet','Cabinet'), ('water heater','Water heater'), ('fan coil','Air handler'), ('air handler','Air handler'), ('mini ?split|asuh|fujitsu','Mini-split'),
     ('air conditioner|\\bgs\\d','AC condenser'), ('heat pump','Heat pump'), ('refrigerator|fridge','Refrigerator'), ('dishwasher','Dishwasher'),
     ('grill|smoker','Grill'), ('microwave','Microwave'), ('stove|\\brange\\b|cooktop','Range'), ('dryer','Dryer'), ('washer|washing|jet clean','Washer'), ('\\btv\\b|television','TV'),
     ('toilet|water closet','Toilet'), ('bath ?tub|\\btub\\b','Bathtub'), ('shower','Shower'), ('kitchen.*sink|sink kitchen','Kitchen sink'),
     ('sink|lavatory','Sink'), ('panel','Electrical panel'), ('vanity','Vanity')]
 def norm_name(n): return re.sub(r'[_\-]+', ' ', n or '')
+def nested_parts(by_type):
+    """Revit exports parts nested in a family (e.g. a filter's monitor) as separate items.
+    A part whose Revit id follows its host's closely and whose footprint sits inside the host's
+    is folded into the host: {part GlobalId: host GlobalId}."""
+    items = []
+    for cls in EQUIP_CLASSES:
+        for k in by_type.get(cls, []):
+            a = E[k][1]
+            if SKIP_NAMES.search(a[2] or ''): continue
+            try: rid = int(a[7])
+            except (TypeError, ValueError): continue
+            poly, zr = product_outline(a)
+            if not poly: continue
+            xs = [p[0] for p in poly]; ys = [p[1] for p in poly]
+            items.append((rid, a[0], (min(xs), min(ys), max(xs), max(ys))))
+    items.sort()
+    out = {}
+    for i, (rid, gid, b) in enumerate(items):
+        for prid, pgid, pb in reversed(items[:i]):
+            if rid - prid > 40: break
+            if pgid in out: continue
+            tol = 0.25
+            if pb[0]-tol <= b[0] and pb[1]-tol <= b[1] and b[2] <= pb[2]+tol and b[3] <= pb[3]+tol and (pb[2]-pb[0])*(pb[3]-pb[1]) > (b[2]-b[0])*(b[3]-b[1]):
+                out[gid] = pgid; break
+    return out
+
 def friendly_name(n):
     t = norm_name(n)
     for rx, label in FRIENDLY:
@@ -450,9 +477,12 @@ def main(src, dst):
     out = {'source': re.sub(r'^[0-9a-f]{8}-', '', src.replace('\\', '/').split('/')[-1]), 'units': 'ft', 'levels': []}
 
     equipment = []          # (storey key, element dict)
+    nested = nested_parts(by_type)
+    if nested: print('Folded nested parts into their host: ' + ', '.join(clean_name(E[k][1][2] or '') for cls in EQUIP_CLASSES for k in by_type.get(cls, []) if E[k][1][0] in nested))
     for cls in EQUIP_CLASSES:
         for k in by_type.get(cls, []):
             a = E[k][1]; t = tag(k); raw = a[2] or ''
+            if a[0] in nested: continue
             if is_site(k) or SKIP_NAMES.search(raw) or (t and step_skip(t)): continue
             poly, zr = product_outline(a)
             cat = equip_category(cls, raw); fr = friendly_name(raw)
