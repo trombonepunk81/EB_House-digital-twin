@@ -239,6 +239,19 @@ ul.tasks, ul.assets, ul.comments, ul.reflist, ul.setlist { list-style: none; mar
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .fieldadd { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 6px; }
 .fieldadd select { width: auto; }
+.scheds { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.sched { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 8px; }
+.sched.late { border-color: var(--high); }
+.schedhead { display: flex; gap: 8px; align-items: center; }
+.schedhead input { flex: 1; min-width: 0; font-weight: 600; }
+.schedgrid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+.every { display: flex; gap: 6px; align-items: center; }
+.every input { width: 4.5em; flex: none; }
+.every select { flex: 1; min-width: 0; }
+.every .unit { color: var(--muted); font-size: .8rem; font-weight: 400; }
+@media (max-width: 480px){ .schedgrid { grid-template-columns: minmax(0,1fr); } }
+.schedst { margin: 0; font-size: .8rem; color: var(--muted); }
+.sched.late .schedst strong { color: var(--high); }
 .attrs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .attr { display: grid; grid-template-columns: minmax(0,1fr) 96px; gap: 6px; padding: 10px; background: var(--bg); border-radius: 10px; }
 .attr .attrname { font-weight: 600; }
@@ -345,7 +358,7 @@ const DEFAULT_CAT_FIELDS = {
   'Furniture': [F('Purchased','date'), F('Cost'), F('Store')],
   'Door / window': [F('Manufacturer'), F('Model'), F('Size'), F('Install date','date')],
   'Structure': [F('Material'), F('Install date','date'), F('Installer')],
-  'Vehicle': [F('Year / make / model'), F('Mileage'), F('Last oil change (mi)'), F('Next oil change (mi)'), F('Oil type / qty / socket'), F('Oil filter'), F('Air filter'), F('Tag renewal / emissions','date'), F('VIN'), F('Plate')],
+  'Vehicle': [F('Year / make / model'), F('Mileage'), F('Last oil change (mi)'), F('Next oil change (mi)'), F('Oil type / qty / socket'), F('Oil filter'), F('Air filter'), F('VIN'), F('Plate')],
   'Landscape': [F('Species / type'), F('Planted','date')], 'Other': BASE };
 const MAX_FILE = 25 * 1024 * 1024;
 
@@ -517,7 +530,7 @@ const Cloud = (() => {
     try {
       await loadMeta();
       const changed = await pull();
-      if (changed){ defaults(state); await dbPut('kv', 'state', state); refresh(); }
+      if (changed){ defaults(state); runSchedules(); await dbPut('kv', 'state', state); refresh(); }
       await push(); await saveMeta();
       setStatus('ok');
     } catch(e){ if (on()) setStatus(navigator.onLine === false ? 'offline' : 'error', e.message); }
@@ -695,6 +708,50 @@ function passes(t){
   return true;
 }
 function logTo(t, text){ t.comments.push({id:uid(), by:state.me, at:Date.now(), text, sys:true}); }
+
+/* ================= Maintenance schedules =================
+   On an asset: A(id).schedules = [{id, name, every, unit, last, next, lead, made}]
+   When today reaches (next - lead days), one Maintenance task is created on the asset, due on "next".
+   Marking that task done records "last" and, if it repeats, moves "next" forward. */
+const SCHED_UNITS = [['days','days'], ['weeks','weeks'], ['months','months'], ['years','years']];
+function addInterval(d, n, unit){
+  if (!d || !n) return '';
+  const [y, m, dd] = d.split('-').map(Number), x = new Date(y, m - 1, dd);
+  if (unit === 'days') x.setDate(x.getDate() + n); else if (unit === 'weeks') x.setDate(x.getDate() + 7*n);
+  else if (unit === 'years') x.setFullYear(x.getFullYear() + n);
+  else { const day = x.getDate(); x.setDate(1); x.setMonth(x.getMonth() + n); x.setDate(Math.min(day, new Date(x.getFullYear(), x.getMonth()+1, 0).getDate())); }
+  return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');
+}
+const fmtDay = d => d ? new Date(d + 'T12:00').toLocaleDateString(undefined, {month:'short', day:'numeric', year:'numeric'}) : '';
+function remindOn(sc){ return sc.next ? addInterval(sc.next, -(+sc.lead || 0), 'days') : ''; }
+function runSchedules(){
+  if (!state) return 0;
+  const today = iso(0); let made = 0;
+  for (const [aid, a] of Object.entries(state.assets)){
+    if (!a.schedules?.length || !els[aid] || !isAsset(aid)) continue;
+    for (const sc of a.schedules){
+      if (!sc.next || sc.made === sc.next || today < remindOn(sc)) continue;
+      const tid = ('s' + sc.id + sc.next).replace(/[^A-Za-z0-9]/g, '');      // same id on every device, so two devices never double up
+      sc.made = sc.next;
+      if (taskById(tid)) continue;
+      const e = els[aid], x = e.c[0], y = e.c[1];
+      const t = {id:tid, title:sc.name + ' · ' + nameOf(aid), typeId: (state.types.find(ty => /maint/i.test(ty.name)) || state.types[0]).id,
+        assetId:aid, level:e.level, x, y, z:null, roomId: isRoom(aid) ? aid : roomAt(e.level, x, y), status:'open', assignee:state.me,
+        due:sc.next, priority:'med', created:Date.now(), by:'Schedule', refs:[], comments:[], sched:{asset:aid, id:sc.id}};
+      t.comments.push({id:uid(), by:'Schedule', at:Date.now(), sys:true,
+        text:'created this from the "' + sc.name + '" schedule' + (sc.every ? ' (every ' + sc.every + ' ' + sc.unit + ')' : '')});
+      state.tasks.push(t); made++;
+    }
+  }
+  if (made){ save(); toast(made === 1 ? '1 maintenance task is coming due' : made + ' maintenance tasks are coming due'); }
+  return made;
+}
+function scheduleDone(t){                       // a schedule's task was marked done
+  const sc = t.sched && state.assets[t.sched.asset]?.schedules?.find(x => x.id === t.sched.id); if (!sc) return;
+  sc.last = iso(0);
+  sc.next = sc.every ? addInterval(sc.last, +sc.every, sc.unit) : '';
+  logTo(t, sc.next ? 'logged it on the schedule. Next due ' + fmtDay(sc.next) : 'logged it on the schedule. Set the next due date on the asset');
+}
 
 function defaults(s){
   s = s || {};
@@ -1127,6 +1184,7 @@ function assetView(id){
         ${defs.map((f,i) => `<label class="f${f.type==='date'?'':' full'}">${esc(f.name)}<input id="af-${i}" type="${f.type==='date'?'date':'text'}" data-af="${esc(f.name)}" value="${esc(vals[f.name]||'')}" autocomplete="off"></label>`).join('')}
         <label class="f full">Notes<textarea id="af-notes" data-af="Notes" rows="3">${esc(vals.Notes||'')}</textarea></label>
       </div>
+      ${schedSection(id)}
       ${attrsSection(id, cat)}
       <section class="sect"><h3>Standard fields for every ${esc(cat)}</h3>
       <form class="fieldadd" id="fieldform"><label class="vh" for="nf-name">New field name</label><input id="nf-name" placeholder="New field, e.g. Filter size" required autocomplete="off">
@@ -1136,6 +1194,31 @@ function assetView(id){
     body = refsSection('asset:'+id, A(id).refs);
   }
   return `${head}${seg}${body}${!room ? `<button type="button" class="textbtn" data-act="unpromote">${armed==='unpromote' ? 'Tap again to remove from assets' : 'Remove from assets'}</button>` : ''}`;
+}
+
+function schedSection(id){
+  const list = A(id).schedules || [], today = iso(0);
+  const card = (sc, i) => {
+    const r = remindOn(sc), open = state.tasks.find(t => t.sched?.id === sc.id && t.status === 'open');
+    const st = !sc.next ? (sc.every ? 'Enter when it was last done to start the schedule.' : 'Enter the next due date to start the reminders.')
+      : open ? `Task is open, due ${fmtDay(sc.next)}.`
+      : today >= r ? `Task created for ${fmtDay(sc.next)}.` : `A task will appear on ${fmtDay(r)}, ${+sc.lead || 0} days before it's due.`;
+    const late = sc.next && sc.next < today;
+    return `<li class="sched${late ? ' late' : ''}">
+      <div class="schedhead"><label class="vh" for="sn-${i}">What needs doing</label><input id="sn-${i}" class="attrname" data-schf="name" data-i="${i}" value="${esc(sc.name)}" autocomplete="off">
+        <button type="button" class="rdel${armed==='sch:'+sc.id?' arm':''}" data-act="delsched" data-i="${i}" aria-label="Remove ${esc(sc.name)} schedule">${armed==='sch:'+sc.id?'Remove':'×'}</button></div>
+      <div class="schedgrid">
+        <label class="f">Repeats every<span class="every"><input id="se-${i}" type="number" min="1" step="1" inputmode="numeric" data-schf="every" data-i="${i}" value="${esc(sc.every||'')}" placeholder="—"><select id="su-${i}" data-schf="unit" data-i="${i}" aria-label="Unit">${SCHED_UNITS.map(([v,l]) => opt(v, l, sc.unit||'months')).join('')}</select></span></label>
+        <label class="f">Remind me<span class="every"><input id="sl-${i}" type="number" min="0" step="1" inputmode="numeric" data-schf="lead" data-i="${i}" value="${esc(sc.lead ?? 14)}"><span class="unit">days before</span></span></label>
+        <label class="f">Last done<input id="sd-${i}" type="date" data-schf="last" data-i="${i}" value="${esc(sc.last||'')}"></label>
+        <label class="f">Next due<input id="sx-${i}" type="date" data-schf="next" data-i="${i}" value="${esc(sc.next||'')}"></label>
+      </div>
+      <p class="schedst">${late ? '<strong>Overdue.</strong> ' : ''}${esc(st)}</p></li>`;
+  };
+  return `<section class="sect"><h3>Maintenance schedule <span class="n">${list.length}</span></h3>
+    ${list.length ? `<ul class="scheds">${list.map(card).join('')}</ul>` : '<p class="empty">Recurring upkeep for this asset, like a filter change every 3 months. A Maintenance task shows up on its own before each due date.</p>'}
+    <button type="button" class="chipbtn" data-act="addsched">+ Add schedule</button>
+    <p class="hint">Leave "Repeats every" empty for things without a fixed interval; you set the next due date each time.</p></section>`;
 }
 
 const ATTR_TYPES = [['text','Text'], ['number','Number'], ['date','Date'], ['link','Link']];
@@ -1303,11 +1386,17 @@ panel.addEventListener('click', e => {
   switch (act){
     case 'back': goBack(); break;
     case 'home': goHome(); break;
+    case 'addsched': { const a = A(sel.id); a.schedules = a.schedules || [];
+      a.schedules.push({id:uid(), name:'Maintenance', every:3, unit:'months', last:'', next:'', lead:14}); save(); renderPanel();
+      setTimeout(() => { const el = $('sn-' + (a.schedules.length - 1)); el?.focus(); el?.select(); }, 30); break; }
+    case 'delsched': { const a = A(sel.id), sc = a.schedules[+el.dataset.i];
+      if (armed === 'sch:' + sc.id){ a.schedules.splice(+el.dataset.i, 1); armed = null; save(); toast('Schedule removed'); } else armed = 'sch:' + sc.id;
+      renderPanel(); break; }
     case 'mode': listMode = el.dataset.mode; renderPanel(); break;
     case 'atab': assetTab = el.dataset.tab; armed = null; renderPanel(); break;
     case 'opentask': if (lt) openTask(lt.id); break;
     case 'gotoasset': openAsset(el.dataset.asset); break;
-    case 'toggle': if (lt){ lt.status = lt.status === 'open' ? 'done' : 'open'; logTo(lt, lt.status === 'done' ? 'marked this done' : 'reopened this'); save(); renderSub(); renderPanel(); queueOverlay(); toast(lt.status === 'done' ? 'Marked done' : 'Reopened'); } break;
+    case 'toggle': if (lt){ lt.status = lt.status === 'open' ? 'done' : 'open'; logTo(lt, lt.status === 'done' ? 'marked this done' : 'reopened this'); if (lt.status === 'done') scheduleDone(lt); save(); renderSub(); renderPanel(); queueOverlay(); toast(lt.status === 'done' ? 'Marked done' : 'Reopened'); } break;
     case 'newtask-asset': { const a = els[sel.id], n = tasksForAsset(sel.id).length, ang = n * 2.4, r = a.kind === 'room' ? 1.6 + (n % 3) : 0.8;
       startDraft({level:a.level, x:a.c[0] + Math.cos(ang)*r, y:a.c[1] + Math.sin(ang)*r, assetId:sel.id}); break; }
     case 'pin-to-asset': if (cur && els[cur.assetId]){ const a = els[cur.assetId]; cur.x = a.c[0]; cur.y = a.c[1]; cur.z = null; cur.level = a.level; cur.roomId = isRoom(a.id) ? a.id : roomAt(a.level, a.c[0], a.c[1]); setLevel(a.level); save(); queueOverlay(); renderPanel(); toast('Pin moved to ' + nameOf(a.id)); } break;
@@ -1343,7 +1432,7 @@ panel.addEventListener('change', e => {
     const k = el.dataset.tf, v = el.value, before = t[k];
     if (k === 'title'){ if (!v.trim()){ el.value = t.title; return; } t.title = v.trim(); }
     else if (k === 'assetId'){ t.assetId = v || null; logTo(t, v ? 'attached this to ' + nameOf(v) : 'detached this from ' + nameOf(before)); }
-    else { t[k] = v; if (k === 'status') logTo(t, v === 'done' ? 'marked this done' : 'reopened this'); if (k === 'assignee') logTo(t, 'assigned this to ' + v); }
+    else { t[k] = v; if (k === 'status'){ logTo(t, v === 'done' ? 'marked this done' : 'reopened this'); if (v === 'done' && before !== 'done') scheduleDone(t); } if (k === 'assignee') logTo(t, 'assigned this to ' + v); }
     t.example = false; save(); renderSub(); renderBase(); queueOverlay();
     if (k !== 'title') renderPanel();
     return;
@@ -1351,6 +1440,15 @@ panel.addEventListener('change', e => {
   if (sel?.kind === 'asset'){
     const a = A(sel.id);
     if (el.dataset.af !== undefined){ a.fields[el.dataset.af] = el.value; save(); toast('Saved'); return; }
+    if (el.dataset.schf){
+      const sc = a.schedules[+el.dataset.i], k = el.dataset.schf;
+      if (k === 'name') sc.name = el.value.trim() || sc.name;
+      else if (k === 'every') sc.every = el.value ? Math.max(1, Math.round(+el.value)) : null;
+      else if (k === 'lead') sc.lead = Math.max(0, Math.round(+el.value || 0));
+      else sc[k] = el.value;
+      if ((k === 'last' || k === 'every' || k === 'unit') && sc.every && sc.last) sc.next = addInterval(sc.last, sc.every, sc.unit || 'months');
+      save(); runSchedules(); renderSub(); renderBase(); queueOverlay(); renderPanel(); return;
+    }
     if (el.dataset.attrname !== undefined){ const at = a.custom[+el.dataset.attrname]; at.name = el.value.trim() || at.name; el.value = at.name; save(); return; }
     if (el.dataset.attrtype !== undefined){ a.custom[+el.dataset.attrtype].type = el.value; save(); renderPanel(); return; }
     if (el.dataset.attrval !== undefined){ a.custom[+el.dataset.attrval].value = el.value; save(); toast('Saved'); if (a.custom[+el.dataset.attrval].type === 'link') renderPanel(); return; }
@@ -1804,8 +1902,10 @@ $('dimseg').addEventListener('click', e => { const b = e.target.closest('[data-d
   levelIdx = Math.max(0, model.levels.findIndex(l => l.kind === 'floor'));
   svg.style.aspectRatio = fits[levelIdx].w + ' / ' + fits[levelIdx].h;
   if (!idb) toast('This browser blocks storage, so changes last only until you close the page.');
+  runSchedules();
   renderAll();
   Cloud.init();
+  setInterval(() => { if (runSchedules()){ renderSub(); renderBase(); queueOverlay(); renderPanel(); } }, 3600000);
   $('syncchip').addEventListener('click', () => { if (sel?.kind !== 'settings') go({kind:'settings'}); scrollToPanel(); requestAnimationFrame(() => $('sync-sect')?.scrollIntoView({block:'nearest', behavior:'smooth'})); });
   let d0 = '2d'; try { d0 = localStorage.getItem('ebTwin.dim') || '2d'; } catch(e){}
   if (d0 === '3d') setDim('3d');
