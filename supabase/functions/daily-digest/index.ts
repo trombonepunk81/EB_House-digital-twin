@@ -85,7 +85,7 @@ function serverKey(): string {                      // legacy service_role JWT, 
 const SB = env('SUPABASE_URL'), SRK = serverKey();
 const srv = (): Record<string, string> => SRK.startsWith('sb_') ? { apikey: SRK } : { apikey: SRK, Authorization: 'Bearer ' + SRK };
 const APP = 'https://trombonepunk81.github.io/EB_House-digital-twin/';
-const TZ = 'America/New_York', HOUR = 8, FROM = 'EB House Twin <onboarding@resend.dev>';
+const TZ = 'America/New_York', FROM = 'EB House Twin <onboarding@resend.dev>';
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-cron-secret', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
@@ -117,20 +117,22 @@ async function caller(req: Request): Promise<string | null> {          // email 
 }
 
 const dayIn = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
-const hourIn = (d: Date) => +new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(d);
 function addDays(day: string, n: number) { const [y, m, d] = day.split('-').map(Number); const x = new Date(Date.UTC(y, m - 1, d + n)); return x.toISOString().slice(0, 10); }
 const fmt = (day: string) => new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 const esc = (s: string) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 type Item = { title: string; due: string; who?: string; note?: string };
-export function digestItems(records: any[], names: Record<string, string>, today: string) {
+export type Prefs = { email: string; time: string; days: number[]; email_on: boolean; push_on: boolean; ahead: number; scope: string; person: string | null; tz: string };
+export const DEFAULT_PREFS = { time: '08:00', days: [0, 1, 2, 3, 4, 5, 6], email_on: true, push_on: true, ahead: 7, scope: 'all', person: null, tz: TZ };
+export function digestItems(records: any[], names: Record<string, string>, today: string, o: { ahead?: number; person?: string | null } = {}) {
   const tasks = records.filter(r => r.kind === 'task').map(r => r.data).filter(Boolean);
   const assets = records.filter(r => r.kind === 'asset' && r.data);
   const open = tasks.filter(t => t.status === 'open');
-  const week = addDays(today, 7);
+  const week = addDays(today, o.ahead || 7);
+  const mine = (t: any) => !o.person || !t.assignee || t.assignee === o.person || t.assignee === 'Everyone';
   const overdue: Item[] = [], dueToday: Item[] = [], due: Item[] = [], coming: Item[] = [];
   for (const t of open) {
-    if (!t.due) continue;
+    if (!t.due || !mine(t)) continue;
     const it = { title: t.title, due: t.due, who: t.assignee };
     if (t.due < today) overdue.push(it); else if (t.due === today) dueToday.push(it); else if (t.due <= week) due.push(it);
   }
@@ -144,19 +146,19 @@ export function digestItems(records: any[], names: Record<string, string>, today
   overdue.sort(by); dueToday.sort(by); due.sort(by); coming.sort(by);
   return { overdue, dueToday, due, coming };
 }
-export function renderEmail(d: ReturnType<typeof digestItems>, today: string) {
+export function renderEmail(d: ReturnType<typeof digestItems>, today: string, ahead = 7) {
   const sec = (h: string, list: Item[], color: string) => !list.length ? '' :
     `<h3 style="margin:20px 0 6px;font:600 15px system-ui,sans-serif;color:${color}">${h}</h3><ul style="margin:0;padding-left:18px;font:15px/1.5 system-ui,sans-serif;color:#1c2a23">` +
     list.map(i => `<li><strong>${esc(i.title)}</strong> · ${esc(fmt(i.due))}${i.who ? ' · ' + esc(i.who) : ''}${i.note ? `<br><span style="color:#5d6b63;font-size:13px">${esc(i.note)}</span>` : ''}</li>`).join('') + '</ul>';
   const html = `<div style="max-width:560px;margin:0 auto;padding:8px">
     <p style="margin:0;font:600 13px system-ui,sans-serif;color:#5d6b63">EB House Twin · ${esc(fmt(today))}</p>
-    ${sec('Overdue', d.overdue, '#c8452d')}${sec('Due today', d.dueToday, '#d9602a')}${sec('Due in the next 7 days', d.due, '#1c2a23')}${sec('Maintenance coming due', d.coming, '#2f6fd1')}
+    ${sec('Overdue', d.overdue, '#c8452d')}${sec('Due today', d.dueToday, '#d9602a')}${sec('Due in the next ' + ahead + ' days', d.due, '#1c2a23')}${sec('Maintenance coming due', d.coming, '#2f6fd1')}
     <p style="margin:24px 0 8px;font:14px/1.5 system-ui,sans-serif;color:#5d6b63">On your phone, open the EB House Twin icon on your home screen. On a computer, use the button.</p>
     <p style="margin:0"><a href="${APP}" style="display:inline-block;background:#d9602a;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font:600 14px system-ui,sans-serif">Open in browser</a></p></div>`;
   const line = (i: Item) => `- ${i.title} · ${fmt(i.due)}${i.who ? ' · ' + i.who : ''}`;
-  const text = [d.overdue.length ? 'Overdue\n' + d.overdue.map(line).join('\n') : '', d.dueToday.length ? 'Due today\n' + d.dueToday.map(line).join('\n') : '', d.due.length ? 'Due in the next 7 days\n' + d.due.map(line).join('\n') : '',
+  const text = [d.overdue.length ? 'Overdue\n' + d.overdue.map(line).join('\n') : '', d.dueToday.length ? 'Due today\n' + d.dueToday.map(line).join('\n') : '', d.due.length ? 'Due in the next ' + ahead + ' days\n' + d.due.map(line).join('\n') : '',
     d.coming.length ? 'Maintenance coming due\n' + d.coming.map(line).join('\n') : '', 'On your phone, open the EB House Twin icon on your home screen. In a browser: ' + APP].filter(Boolean).join('\n\n');
-  const parts = [d.overdue.length && d.overdue.length + ' overdue', d.dueToday.length && d.dueToday.length + ' due today', d.due.length && d.due.length + ' due this week', d.coming.length && d.coming.length + ' maintenance coming up'].filter(Boolean);
+  const parts = [d.overdue.length && d.overdue.length + ' overdue', d.dueToday.length && d.dueToday.length + ' due today', d.due.length && d.due.length + (ahead === 7 ? ' due this week' : ' due in ' + ahead + ' days'), d.coming.length && d.coming.length + ' maintenance coming up'].filter(Boolean);
   return { html, text, summary: parts.join(', ') };
 }
 
@@ -199,23 +201,44 @@ async function sendEmail(to: string[], subject: string, html: string, text: stri
     body: JSON.stringify({ from: FROM, to, subject, html, text }) });
   return r.ok ? { ok: true } : { ok: false, error: r.status + ' ' + (await r.text()).slice(0, 200) };
 }
+const timeIn = (d: Date, tz: string) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+const weekdayIn = (d: Date, tz: string) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(d));
+function slotNow(d: Date, tz: string) {                       // the half-hour slot we're in, e.g. "08:00" or "08:30"
+  const [h, m] = timeIn(d, tz).split(':').map(Number); return String(h).padStart(2, '0') + ':' + (m < 30 ? '00' : '30');
+}
+async function digestFor(p: Prefs, data: { records: any[]; names: Record<string, string> }, channels: { email: boolean; push: boolean }) {
+  const today = dayIn(new Date()), d = digestItems(data.records, data.names, today, { ahead: p.ahead, person: p.scope === 'mine' ? p.person : null });
+  const mail = renderEmail(d, today, p.ahead);
+  const out: Record<string, unknown> = { email: p.email, today, summary: mail.summary || 'nothing due' };
+  if (!mail.summary) return out;
+  if (channels.email) out.mail = await sendEmail([p.email], 'EB House Twin: ' + mail.summary, mail.html, mail.text);
+  if (channels.push) out.push = await pushAll({ title: 'Daily house tasks', body: pushBody(d, mail.summary), url: APP, tag: 'digest-' + today }, p.email);
+  return out;
+}
+async function loadAll() {
+  const [records, members, prefs, names] = await Promise.all([
+    rest('records?select=kind,id,data&deleted=eq.false&kind=in.(task,asset)'), rest('members?select=email'),
+    rest('notify_prefs?select=*'), modelNames()]);
+  const byEmail: Record<string, any> = {}; for (const p of prefs || []) byEmail[p.email.toLowerCase()] = p;
+  const people: Prefs[] = (members || []).map((m: any) => ({ ...DEFAULT_PREFS, ...(byEmail[m.email.toLowerCase()] || {}), email: m.email }));
+  return { records: records || [], names, people };
+}
 async function runDigest(opts: { force?: boolean; onlyEmail?: string } = {}) {
-  const now = new Date(), today = dayIn(now);
-  if (!opts.force) {
-    if (hourIn(now) !== HOUR) return { skipped: 'not ' + HOUR + ' AM Eastern yet' };
-    if ((await rest('digest_log?select=day&day=eq.' + today))?.length) return { skipped: 'already sent today' };
+  const now = new Date(), all = await loadAll(), results: unknown[] = [];
+  for (const p of all.people) {
+    if (opts.onlyEmail && p.email.toLowerCase() !== opts.onlyEmail.toLowerCase()) continue;
+    if (opts.onlyEmail) { results.push(await digestFor(p, all, { email: true, push: p.push_on })); continue; }   // "Email me today's digest now"
+    if (!opts.force) {
+      if (!p.email_on && !p.push_on) continue;
+      if (slotNow(now, p.tz) !== p.time || !p.days.includes(weekdayIn(now, p.tz))) continue;
+      const day = dayIn(now);
+      if ((await rest('digest_sent?select=day&email=eq.' + encodeURIComponent(p.email) + '&day=eq.' + day))?.length) continue;
+      await rest('digest_sent', { method: 'POST', body: JSON.stringify({ email: p.email, day }) });
+    }
+    results.push(await digestFor(p, all, { email: p.email_on, push: p.push_on }));
   }
-  const [records, members, names] = await Promise.all([
-    rest('records?select=kind,id,data&deleted=eq.false&kind=in.(task,asset)'), rest('members?select=email'), modelNames()]);
-  const d = digestItems(records || [], names, today), mail = renderEmail(d, today);
-  const result: Record<string, unknown> = { today, summary: mail.summary || 'nothing due' };
-  if (mail.summary) {
-    const to = opts.onlyEmail ? [opts.onlyEmail] : (members || []).map((m: any) => m.email);
-    result.email = await sendEmail(to, 'EB House Twin: ' + mail.summary, mail.html, mail.text);
-    result.push = await pushAll({ title: 'Daily house tasks', body: pushBody(d, mail.summary), url: APP, tag: 'digest-' + today }, opts.onlyEmail);
-  }
-  if (!opts.force) await rest('digest_log', { method: 'POST', body: JSON.stringify({ day: today, summary: result }) });
-  return result;
+  if (opts.onlyEmail) return results[0] || { error: 'Not a household member.' };
+  return { checked: all.people.length, sent: results };
 }
 
 async function handler(req: Request): Promise<Response> {
