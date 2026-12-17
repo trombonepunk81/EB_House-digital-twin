@@ -160,6 +160,17 @@ export function renderEmail(d: ReturnType<typeof digestItems>, today: string) {
   return { html, text, summary: parts.join(', ') };
 }
 
+export function pushBody(d: ReturnType<typeof digestItems>, summary: string, max = 8) {
+  const short = (day: string) => new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const lines = [
+    ...d.overdue.map(i => '• ' + i.title + ' (overdue)'),
+    ...d.dueToday.map(i => '• ' + i.title + ' (today)'),
+    ...d.due.map(i => '• ' + i.title + ' (' + short(i.due) + ')'),
+    ...d.coming.map(i => '• ' + i.title + ' (due ' + short(i.due) + ')'),
+  ];
+  const shown = lines.slice(0, max), more = lines.length - shown.length;
+  return [summary.charAt(0).toUpperCase() + summary.slice(1), ...shown, ...(more > 0 ? ['and ' + more + ' more'] : [])].join('\n');
+}
 async function modelNames() {
   const names: Record<string, string> = {};
   try {
@@ -201,8 +212,7 @@ async function runDigest(opts: { force?: boolean; onlyEmail?: string } = {}) {
   if (mail.summary) {
     const to = opts.onlyEmail ? [opts.onlyEmail] : (members || []).map((m: any) => m.email);
     result.email = await sendEmail(to, 'EB House Twin: ' + mail.summary, mail.html, mail.text);
-    const first = d.overdue[0] || d.dueToday[0] || d.due[0] || d.coming[0];
-    result.push = await pushAll({ title: 'Daily house tasks', body: mail.summary.charAt(0).toUpperCase() + mail.summary.slice(1) + (first ? '. ' + first.title : ''), url: APP, tag: 'digest-' + today }, opts.onlyEmail);
+    result.push = await pushAll({ title: 'Daily house tasks', body: pushBody(d, mail.summary), url: APP, tag: 'digest-' + today }, opts.onlyEmail);
   }
   if (!opts.force) await rest('digest_log', { method: 'POST', body: JSON.stringify({ day: today, summary: result }) });
   return result;
