@@ -239,6 +239,14 @@ ul.tasks, ul.assets, ul.comments, ul.reflist, ul.setlist { list-style: none; mar
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .fieldadd { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 6px; }
 .fieldadd select { width: auto; }
+.nprefs { display: grid; gap: 10px; }
+.daychips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.daychips button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 600 .85rem var(--body); cursor: pointer; }
+.daychips button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.daypresets { display: flex; gap: 14px; margin-top: 6px; }
+.checks { display: grid; gap: 8px; }
+.chk { display: flex; gap: 8px; align-items: center; font-size: .9rem; }
+.chk input { width: 20px; height: 20px; accent-color: var(--accent); }
 .scheds { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .sched { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 8px; }
 .sched.late { border-color: var(--high); }
@@ -1270,6 +1278,50 @@ let signinEmail = '', codeSent = false;
 
 /* ---------- Notifications (push) ---------- */
 let pushState = 'checking', pushBusy = false;
+let nprefs = null, nprefsLoading = false;                       // this person's digest settings (stored in Supabase)
+const NP_DEFAULT = {time:'08:00', days:[0,1,2,3,4,5,6], email_on:true, push_on:true, ahead:7, scope:'all', person:null};
+async function loadPrefs(){
+  if (!Cloud.on() || nprefsLoading) return; nprefsLoading = true;
+  try { const rows = await (await Cloud.api('/rest/v1/notify_prefs?select=time,days,email_on,push_on,ahead,scope,person')).json();
+    nprefs = {...NP_DEFAULT, ...(rows[0] || {})}; } catch(e){ nprefs = nprefs || {...NP_DEFAULT}; }
+  nprefsLoading = false; if (sel?.kind === 'settings' && !document.activeElement?.closest('#notif-sect')) renderPanel();
+}
+async function savePrefs(){
+  try { await Cloud.api('/rest/v1/notify_prefs?on_conflict=email', {method:'POST', headers:{'Content-Type':'application/json', Prefer:'resolution=merge-duplicates,return=minimal'},
+      body: JSON.stringify({...nprefs, email: Cloud.email(), updated_at: new Date().toISOString()})}); toast('Saved'); }
+  catch(e){ toast('Could not save: ' + e.message); }
+}
+const DAY_LETTERS = ['S','M','T','W','T','F','S'], DAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+function timeLabel(t){ const [h, m] = t.split(':').map(Number); return ((h + 11) % 12 + 1) + ':' + String(m).padStart(2,'0') + (h < 12 ? ' AM' : ' PM'); }
+function prefsForm(){
+  if (!nprefs){ setTimeout(loadPrefs, 0); return '<p class="hint">Loading your settings…</p>'; }
+  const p = nprefs, times = [];
+  for (let h = 5; h <= 22; h++) for (const m of ['00','30']) times.push(String(h).padStart(2,'0') + ':' + m);
+  if (!times.includes(p.time)) times.unshift(p.time);
+  const who = p.person || state.me;
+  const dayTxt = p.days.length === 7 ? 'every day' : p.days.length === 5 && [1,2,3,4,5].every(d => p.days.includes(d)) ? 'on weekdays'
+    : p.days.length ? 'on ' + p.days.slice().sort().map(d => DAY_NAMES[d].slice(0,3)).join(', ') : 'never (no days picked)';
+  return `<div class="nprefs">
+    <p class="hint">Your digest: <strong>${esc(timeLabel(p.time))} Eastern, ${esc(dayTxt)}</strong>${!p.email_on && !p.push_on ? ', <strong>turned off</strong>' : ''}. These settings are yours and apply on all your devices.</p>
+    <div class="grid2">
+      <label class="f">Send at<select id="np-time" data-np="time">${times.map(t => opt(t, timeLabel(t), p.time)).join('')}</select></label>
+      <label class="f">Look ahead<select id="np-ahead" data-np="ahead">${[3,7,14,30].map(n => opt(n, n + ' days', p.ahead)).join('')}</select></label>
+    </div>
+    <div class="f">Days
+      <div class="daychips" role="group" aria-label="Days to send">${DAY_LETTERS.map((l, i) => `<button type="button" data-act="npday" data-d="${i}" aria-pressed="${p.days.includes(i)}" aria-label="${DAY_NAMES[i]}">${l}</button>`).join('')}</div>
+      <div class="daypresets"><button type="button" class="textbtn" data-act="npdays" data-v="all">Every day</button><button type="button" class="textbtn" data-act="npdays" data-v="wk">Weekdays</button></div>
+    </div>
+    <div class="checks">
+      <label class="chk"><input type="checkbox" id="np-email" data-np="email_on"${p.email_on ? ' checked' : ''}> Email</label>
+      <label class="chk"><input type="checkbox" id="np-push" data-np="push_on"${p.push_on ? ' checked' : ''}> Phone and computer notifications</label>
+    </div>
+    <div class="grid2">
+      <label class="f">Include<select id="np-scope" data-np="scope">${opt('all','Everything in the house',p.scope)}${opt('mine','Only my tasks',p.scope)}</select></label>
+      ${p.scope === 'mine' ? `<label class="f">I am<select id="np-person" data-np="person">${state.people.map(n => opt(n, n, who)).join('')}</select></label>` : ''}
+    </div>
+    ${p.scope === 'mine' ? '<p class="hint">"Only my tasks" includes tasks assigned to you, unassigned tasks, and maintenance coming due.</p>' : ''}
+  </div>`;
+}
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 async function refreshPushState(){
@@ -1304,13 +1356,15 @@ function notifSection(){
     denied: 'Notifications are blocked for this app. Allow them in your device or browser settings, then come back here.',
     on: 'On for this device.', off: 'Off for this device.'}[pushState];
   return `<section class="sect" id="notif-sect"><h3>Notifications</h3>
-    <p class="hint">Every day at 8 AM Eastern, if anything is overdue, due within a week, or a maintenance schedule is coming due, you get an email and a notification on each device that has them turned on.</p>
-    <p class="hint"><strong>${esc(msg)}</strong></p>
+    <p class="hint">A daily summary of what's overdue, due soon, and maintenance coming up. Nothing is sent on days with nothing due.</p>
+    <p class="hint">This device: <strong>${esc(msg)}</strong></p>
     <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
       ${pushState === 'off' ? `<button type="button" class="primary" data-act="pushon"${pushBusy?' disabled':''}>Turn on notifications</button>` : ''}
       ${pushState === 'on' ? `<button type="button" class="ghost" data-act="pushtest"${pushBusy?' disabled':''}>Send a test</button><button type="button" class="textbtn" data-act="pushoff">Turn off on this device</button>` : ''}
       <button type="button" class="textbtn" data-act="digestnow"${pushBusy?' disabled':''}>Email me today's digest now</button>
-    </div></section>`;
+    </div>
+    <h3 style="margin-top:8px">Your digest settings</h3>
+    ${prefsForm()}</section>`;
 }
 function syncSection(){
   if (location.protocol !== 'https:' || location.hostname.endsWith('claude.ai') || location.hostname.endsWith('claudeusercontent.com'))
@@ -1422,7 +1476,7 @@ $('place-cancel').addEventListener('click', () => { placing = false; syncPlacing
 $('zin').addEventListener('click', () => dim === '3d' ? V3.zoom(1.4) : zoomCenter(1.5));
 $('zout').addEventListener('click', () => dim === '3d' ? V3.zoom(1/1.4) : zoomCenter(1/1.5));
 $('zfit').addEventListener('click', () => dim === '3d' ? V3.fit() : animateTo({...fits[levelIdx]}));
-$('settings-btn').addEventListener('click', () => { if (settingsOpen) goBack(); else { go({kind:'settings'}); refreshPushState(); } });
+$('settings-btn').addEventListener('click', () => { if (settingsOpen) goBack(); else { go({kind:'settings'}); refreshPushState(); loadPrefs(); } });
 $('me-select').addEventListener('change', e => { state.me = e.target.value; save(); renderPanel(); toast('You are ' + state.me); });
 $('filterbar').addEventListener('click', e => {
   const t = e.target.closest('[data-ft]'), s = e.target.closest('[data-fs]');
@@ -1471,12 +1525,15 @@ panel.addEventListener('click', e => {
     case 'deltype': state.types.splice(+el.dataset.i, 1); if (!state.types.find(t => t.id === fType)) fType = 'all'; save(); renderFilters(); renderPanel(); queueOverlay(); break;
     case 'delperson': state.people.splice(+el.dataset.i, 1); if (!state.people.includes(state.me)) state.me = state.people[0]; save(); renderFilters(); renderPanel(); break;
     case 'syncnow': Cloud.sync(); break;
+    case 'npday': { const d = +el.dataset.d, i = nprefs.days.indexOf(d); if (i >= 0) nprefs.days.splice(i, 1); else nprefs.days.push(d); nprefs.days.sort();
+      savePrefs(); renderPanel(); break; }
+    case 'npdays': nprefs.days = el.dataset.v === 'wk' ? [1,2,3,4,5] : [0,1,2,3,4,5,6]; savePrefs(); renderPanel(); break;
     case 'pushon': pushBusy = true; renderPanel(); enablePush().then(() => toast('Notifications on for this device'), err => toast(err.message))
       .finally(() => { pushBusy = false; refreshPushState().then(renderPanel); }); break;
     case 'pushoff': disablePush().then(() => toast('Notifications off for this device')).finally(() => refreshPushState().then(renderPanel)); break;
     case 'pushtest': pushBusy = true; renderPanel(); Cloud.fn('test').then(r => toast(r.error || (r.sent ? 'Test sent to ' + r.sent + (r.sent === 1 ? ' device' : ' devices') : 'No devices are signed up yet')), err => toast(err.message))
       .finally(() => { pushBusy = false; renderPanel(); }); break;
-    case 'digestnow': pushBusy = true; renderPanel(); Cloud.fn('preview').then(r => toast(r.error || (r.email?.ok ? 'Digest sent: ' + r.summary : r.summary === 'nothing due' ? 'Nothing due this week, so no digest today' : 'Email failed: ' + (r.email?.error || 'unknown'))), err => toast(err.message))
+    case 'digestnow': pushBusy = true; renderPanel(); Cloud.fn('preview').then(r => toast(r.error || (r.mail?.ok ? 'Digest sent: ' + r.summary : r.summary === 'nothing due' ? 'Nothing due this week, so no digest today' : 'Email failed: ' + (r.mail?.error || 'unknown'))), err => toast(err.message))
       .finally(() => { pushBusy = false; renderPanel(); }); break;
     case 'signout': Cloud.signOut().then(() => { renderPanel(); toast('Signed out on this device'); }); break;
     case 'cleardata': if (armed === 'cleardata'){ (async () => { await Cloud.forget(); await dbClear('files'); urlCache.forEach(u => URL.revokeObjectURL(u)); urlCache.clear(); state = seed(); await dbPut('kv','state',state); fType='all'; fWho='All'; fStatus='open'; goHome(); renderAll(); toast('Erased. Starting fresh.'); })(); } else { armed = 'cleardata'; renderPanel(); } break;
@@ -1486,6 +1543,12 @@ panel.addEventListener('click', e => {
 panel.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.act === 'addfile'){ const f = el.files?.[0]; if (f) addFile(el.dataset.owner, f); return; }
+  if (el.dataset.np && nprefs){
+    const k = el.dataset.np;
+    nprefs[k] = el.type === 'checkbox' ? el.checked : k === 'ahead' ? +el.value : el.value;
+    if (k === 'scope' && el.value === 'mine' && !nprefs.person) nprefs.person = state.me;
+    savePrefs(); if (k === 'scope' || k === 'time') renderPanel(); return;
+  }
   const t = sel?.kind === 'task' ? taskById(sel.id) : null;
   if (t && el.dataset.tf){
     const k = el.dataset.tf, v = el.value, before = t[k];
@@ -1966,7 +2029,7 @@ $('dimseg').addEventListener('click', e => { const b = e.target.closest('[data-d
   Cloud.init();
   refreshPushState();
   setInterval(() => { if (runSchedules()){ renderSub(); renderBase(); queueOverlay(); renderPanel(); } }, 3600000);
-  $('syncchip').addEventListener('click', () => { if (sel?.kind !== 'settings') go({kind:'settings'}); refreshPushState(); scrollToPanel(); requestAnimationFrame(() => $('sync-sect')?.scrollIntoView({block:'nearest', behavior:'smooth'})); });
+  $('syncchip').addEventListener('click', () => { if (sel?.kind !== 'settings') go({kind:'settings'}); refreshPushState(); loadPrefs(); scrollToPanel(); requestAnimationFrame(() => $('sync-sect')?.scrollIntoView({block:'nearest', behavior:'smooth'})); });
   let d0 = '2d'; try { d0 = localStorage.getItem('ebTwin.dim') || '2d'; } catch(e){}
   if (d0 === '3d') setDim('3d');
   // Installable app: offline cache and "new version" notice (only where sw.js is published)

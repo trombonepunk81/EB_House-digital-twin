@@ -57,8 +57,8 @@ To add someone: run `insert into public.members (email, name) values ('them@exam
 Sync only runs on the published site. The key in `index.html` is the publishable key, which is meant to be public; never put the secret key in this repo.
 
 ## Daily digest and notifications
-Every day at 8 AM Eastern, if anything is overdue, due within 7 days, or a maintenance schedule has reached its reminder date, members get an email and a push notification on each device that turned them on (Settings > Notifications).
+Each member picks their own digest settings in Settings > Notifications: time (on the hour or half hour, Eastern), days, email and/or notifications, how far ahead to look, and everything vs. only their tasks. Settings are stored per person in `notify_prefs`, so they apply on all of that person's devices. Nothing is sent on days with nothing due. Default: 8:00 AM every day, both channels, 7 days ahead, everything.
 - `supabase/functions/daily-digest/index.ts`: the Supabase Edge Function (one file, no imports). It also serves the app's notification key and the "Send a test" / "Email me today's digest now" buttons.
-- `supabase/alerts.sql`: device list, server-only tables, and the hourly pg_cron job that calls the function (it only sends in the 8 AM Eastern hour, once a day).
+- `supabase/alerts.sql`: device list and server-only tables. `supabase/notify_prefs.sql`: per-person settings, the per-person sent log, and the pg_cron job that calls the function every half hour.
 - Needs the `RESEND_API_KEY` secret under Edge Functions > Secrets. The function's "Verify JWT" setting is off; it checks a database-held secret for the hourly call and member sign-in for the buttons.
 - iPhone/iPad: notifications only work in the home-screen app (iOS 16.4 or later).
