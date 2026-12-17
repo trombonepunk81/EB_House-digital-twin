@@ -2544,6 +2544,25 @@ const Table = (() => {
   return {show, close, refresh, esc: esc_, isOpen: () => isOpen};
 })();
 
+/* ================= Date fields =================
+   iPhone fills in today's date as soon as an empty date field is tapped, and its picker's Reset goes back to the
+   value the field was drawn with. So: save a date only when the picker closes (and only if it changed), and on
+   focus make "empty" the reset value, so Reset clears the field. */
+document.addEventListener('focusin', e => {
+  const el = e.target; if (!el.matches?.('input[type="date"]')) return;
+  const v = el.value; el.defaultValue = ''; el.value = v; el._start = v;
+});
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.matches?.('input[type="date"]') && document.activeElement === el && !el._commit){ e.stopImmediatePropagation(); el._held = true; }
+}, true);
+document.addEventListener('focusout', e => {
+  const el = e.target; if (!el.matches?.('input[type="date"]') || !el._held) return;
+  el._held = false;
+  if (el.value === el._start) return;                       // opened and closed without a real change: nothing to save
+  el._commit = true; el.dispatchEvent(new Event('change', {bubbles: true})); el._commit = false;
+});
+
 /* ================= Events ================= */
 $('table-btn').addEventListener('click', () => Table.show());
 $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-level]'); if (b) setLevel(+b.dataset.level); });
