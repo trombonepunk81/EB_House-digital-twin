@@ -531,7 +531,9 @@ const Cloud = (() => {
       await loadMeta();
       const changed = await pull();
       if (changed){ defaults(state); runSchedules(); await dbPut('kv', 'state', state); refresh(); }
-      await push(); await saveMeta();
+      await push();
+      await dbPut('kv', 'state', state);         // keep the device copy in step with what was sent, or a reload would look like a delete
+      await saveMeta();
       setStatus('ok');
     } catch(e){ if (on()) setStatus(navigator.onLine === false ? 'offline' : 'error', e.message); }
     busy = false;
