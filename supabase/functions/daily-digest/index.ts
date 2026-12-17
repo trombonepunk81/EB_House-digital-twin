@@ -1,0 +1,228 @@
+// Supabase Edge Function: daily-digest. One file, no imports, so it can be pasted into the dashboard editor.
+// Web Push (RFC 8291 aes128gcm payload encryption + RFC 8292 VAPID), using only Web Crypto.
+const enc = new TextEncoder();
+
+function b64u(buf: ArrayBuffer | Uint8Array): string {
+  const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  let s = ''; for (const x of b) s += String.fromCharCode(x);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function unb64u(s: string): Uint8Array {
+  s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+  const bin = atob(s), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function cat(...parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+async function hkdf(salt: Uint8Array, ikm: Uint8Array, info: Uint8Array, len: number): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, key, len * 8));
+}
+
+/** Make a new VAPID key pair: {publicKey (base64url, 65-byte point), privateJwk (JSON string)} */
+async function newVapidKeys() {
+  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const pub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+  const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+  return { publicKey: b64u(pub), privateJwk: JSON.stringify(jwk) };
+}
+
+async function vapidHeader(endpoint: string, publicKey: string, privateJwk: string, subject: string): Promise<string> {
+  const aud = new URL(endpoint).origin;
+  const header = b64u(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const claims = b64u(enc.encode(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: subject })));
+  const key = await crypto.subtle.importKey('jwk', JSON.parse(privateJwk), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc.encode(header + '.' + claims));
+  return `vapid t=${header}.${claims}.${b64u(sig)}, k=${publicKey}`;
+}
+
+/** Encrypt a payload for one subscription (aes128gcm, single record). Exported for tests. */
+async function encryptPayload(p256dh: string, auth: string, payload: Uint8Array, salt?: Uint8Array, asKeys?: CryptoKeyPair) {
+  const uaPublic = unb64u(p256dh), authSecret = unb64u(auth);
+  const as = asKeys || await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const asPublic = new Uint8Array(await crypto.subtle.exportKey('raw', as.publicKey));
+  const uaKey = await crypto.subtle.importKey('raw', uaPublic, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, as.privateKey, 256));
+  const ikm = await hkdf(authSecret, shared, cat(enc.encode('WebPush: info\0'), uaPublic, asPublic), 32);
+  salt = salt || crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, enc.encode('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = await hkdf(salt, ikm, enc.encode('Content-Encoding: nonce\0'), 12);
+  const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, cat(payload, new Uint8Array([2]))));
+  const rs = new Uint8Array([0, 0, 16, 0]);                              // record size 4096
+  return cat(salt, rs, new Uint8Array([asPublic.length]), asPublic, ct);
+}
+
+/** Send one push. Returns the push service's HTTP status (201 = accepted, 404/410 = subscription is gone). */
+async function sendPush(sub: { endpoint: string; keys: { p256dh: string; auth: string } }, message: unknown,
+  vapid: { publicKey: string; privateJwk: string; subject: string }): Promise<number> {
+  const body = await encryptPayload(sub.keys.p256dh, sub.keys.auth, enc.encode(JSON.stringify(message)));
+  const r = await fetch(sub.endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'normal',
+      Authorization: await vapidHeader(sub.endpoint, vapid.publicKey, vapid.privateJwk, vapid.subject),
+    },
+    body,
+  });
+  return r.status;
+}
+
+// ================= EB House Twin daily digest =================
+// Runs hourly from pg_cron; at 8 AM Eastern it emails a digest and sends a push to every
+// subscribed device when anything is overdue, due within a week, or a maintenance schedule is coming due.
+// Also: GET ?action=vapid (public key for the app), POST ?action=test (push to the caller's devices),
+// POST ?action=preview (send the digest to the caller now).
+const env = (k: string) => (globalThis as any).Deno?.env.get(k) as string;
+function serverKey(): string {                      // legacy service_role JWT, or the new sb_secret_ key
+  const legacy = env('SUPABASE_SERVICE_ROLE_KEY'); if (legacy) return legacy;
+  try { const k = JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}'); return k.default || Object.values(k)[0] as string || ''; } catch { return ''; }
+}
+const SB = env('SUPABASE_URL'), SRK = serverKey();
+const srv = (): Record<string, string> => SRK.startsWith('sb_') ? { apikey: SRK } : { apikey: SRK, Authorization: 'Bearer ' + SRK };
+const APP = 'https://trombonepunk81.github.io/EB_House-digital-twin/';
+const TZ = 'America/New_York', HOUR = 8, FROM = 'EB House Twin <onboarding@resend.dev>';
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-cron-secret', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+
+async function rest(path: string, opt: RequestInit = {}) {
+  const r = await fetch(SB + '/rest/v1/' + path, { ...opt, headers: { ...srv(), 'Content-Type': 'application/json', ...(opt.headers || {}) } });
+  if (!r.ok) throw new Error('db ' + r.status + ' ' + (await r.text()).slice(0, 200));
+  return r.status === 204 || r.headers.get('content-length') === '0' ? null : r.json().catch(() => null);
+}
+async function secret(name: string): Promise<string | null> {
+  const rows = await rest('app_secrets?select=value&name=eq.' + encodeURIComponent(name)); return rows?.[0]?.value ?? null;
+}
+async function vapidKeys() {
+  let pub = await secret('vapid_public'), priv = await secret('vapid_private');
+  if (!pub || !priv) {
+    const k = await newVapidKeys();
+    await rest('app_secrets?on_conflict=name', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' },
+      body: JSON.stringify([{ name: 'vapid_public', value: k.publicKey }, { name: 'vapid_private', value: k.privateJwk }]) });
+    pub = await secret('vapid_public'); priv = await secret('vapid_private');
+  }
+  return { publicKey: pub!, privateJwk: priv!, subject: 'mailto:emoryburch07@gmail.com' };
+}
+async function caller(req: Request): Promise<string | null> {          // email of the signed-in member making the call
+  const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, ''); if (!tok) return null;
+  const r = await fetch(SB + '/auth/v1/user', { headers: { apikey: SRK, Authorization: 'Bearer ' + tok } });
+  if (!r.ok) return null;
+  const email = ((await r.json()).email || '').toLowerCase();
+  const m = await rest('members?select=email&email=ilike.' + encodeURIComponent(email));
+  return m?.length ? email : null;
+}
+
+const dayIn = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+const hourIn = (d: Date) => +new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(d);
+function addDays(day: string, n: number) { const [y, m, d] = day.split('-').map(Number); const x = new Date(Date.UTC(y, m - 1, d + n)); return x.toISOString().slice(0, 10); }
+const fmt = (day: string) => new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+const esc = (s: string) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+type Item = { title: string; due: string; who?: string; note?: string };
+export function digestItems(records: any[], names: Record<string, string>, today: string) {
+  const tasks = records.filter(r => r.kind === 'task').map(r => r.data).filter(Boolean);
+  const assets = records.filter(r => r.kind === 'asset' && r.data);
+  const open = tasks.filter(t => t.status === 'open');
+  const week = addDays(today, 7);
+  const overdue: Item[] = [], due: Item[] = [], coming: Item[] = [];
+  for (const t of open) {
+    if (!t.due) continue;
+    const it = { title: t.title, due: t.due, who: t.assignee };
+    if (t.due < today) overdue.push(it); else if (t.due <= week) due.push(it);
+  }
+  for (const r of assets) for (const sc of r.data.schedules || []) {
+    if (!sc.next || sc.made === sc.next) continue;
+    if (addDays(sc.next, -(+sc.lead || 0)) > today) continue;
+    if (open.some(t => t.sched?.id === sc.id)) continue;
+    coming.push({ title: sc.name + ' · ' + (r.data.name || names[r.id] || 'asset'), due: sc.next, note: 'the task appears in the app next time it opens' });
+  }
+  const by = (a: Item, b: Item) => a.due.localeCompare(b.due);
+  overdue.sort(by); due.sort(by); coming.sort(by);
+  return { overdue, due, coming };
+}
+export function renderEmail(d: ReturnType<typeof digestItems>, today: string) {
+  const sec = (h: string, list: Item[], color: string) => !list.length ? '' :
+    `<h3 style="margin:20px 0 6px;font:600 15px system-ui,sans-serif;color:${color}">${h}</h3><ul style="margin:0;padding-left:18px;font:15px/1.5 system-ui,sans-serif;color:#1c2a23">` +
+    list.map(i => `<li><strong>${esc(i.title)}</strong> · ${esc(fmt(i.due))}${i.who ? ' · ' + esc(i.who) : ''}${i.note ? `<br><span style="color:#5d6b63;font-size:13px">${esc(i.note)}</span>` : ''}</li>`).join('') + '</ul>';
+  const html = `<div style="max-width:560px;margin:0 auto;padding:8px">
+    <p style="margin:0;font:600 13px system-ui,sans-serif;color:#5d6b63">EB House Twin · ${esc(fmt(today))}</p>
+    ${sec('Overdue', d.overdue, '#c8452d')}${sec('Due in the next 7 days', d.due, '#1c2a23')}${sec('Maintenance coming due', d.coming, '#2f6fd1')}
+    <p style="margin:24px 0 0"><a href="${APP}" style="display:inline-block;background:#d9602a;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font:600 14px system-ui,sans-serif">Open the twin</a></p></div>`;
+  const line = (i: Item) => `- ${i.title} · ${fmt(i.due)}${i.who ? ' · ' + i.who : ''}`;
+  const text = [d.overdue.length ? 'Overdue\n' + d.overdue.map(line).join('\n') : '', d.due.length ? 'Due in the next 7 days\n' + d.due.map(line).join('\n') : '',
+    d.coming.length ? 'Maintenance coming due\n' + d.coming.map(line).join('\n') : '', 'Open the twin: ' + APP].filter(Boolean).join('\n\n');
+  const parts = [d.overdue.length && d.overdue.length + ' overdue', d.due.length && d.due.length + ' due this week', d.coming.length && d.coming.length + ' maintenance coming up'].filter(Boolean);
+  return { html, text, summary: parts.join(', ') };
+}
+
+async function modelNames() {
+  const names: Record<string, string> = {};
+  try {
+    const m = await (await fetch(APP + 'model.json')).json();
+    for (const L of m.levels) for (const k of ['rooms', 'elements', 'doors', 'windows']) for (const e of L[k] || []) names[e.id || e.guid] = e.name;
+  } catch { /* names fall back to "asset" */ }
+  return names;
+}
+async function pushAll(message: unknown, onlyEmail?: string) {
+  const vapid = await vapidKeys();
+  const subs = await rest('push_subs?select=endpoint,sub,email' + (onlyEmail ? '&email=ilike.' + encodeURIComponent(onlyEmail) : '')) || [];
+  let sent = 0, gone = 0, failed = 0;
+  for (const s of subs) {
+    try {
+      const st = await sendPush(s.sub, message, vapid);
+      if (st >= 200 && st < 300) sent++;
+      else if (st === 404 || st === 410) { gone++; await rest('push_subs?endpoint=eq.' + encodeURIComponent(s.endpoint), { method: 'DELETE' }); }
+      else failed++;
+    } catch { failed++; }
+  }
+  return { devices: subs.length, sent, gone, failed };
+}
+async function sendEmail(to: string[], subject: string, html: string, text: string) {
+  const key = env('RESEND_API_KEY'); if (!key) return { ok: false, error: 'RESEND_API_KEY is not set' };
+  const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: FROM, to, subject, html, text }) });
+  return r.ok ? { ok: true } : { ok: false, error: r.status + ' ' + (await r.text()).slice(0, 200) };
+}
+async function runDigest(opts: { force?: boolean; onlyEmail?: string } = {}) {
+  const now = new Date(), today = dayIn(now);
+  if (!opts.force) {
+    if (hourIn(now) !== HOUR) return { skipped: 'not ' + HOUR + ' AM Eastern yet' };
+    if ((await rest('digest_log?select=day&day=eq.' + today))?.length) return { skipped: 'already sent today' };
+  }
+  const [records, members, names] = await Promise.all([
+    rest('records?select=kind,id,data&deleted=eq.false&kind=in.(task,asset)'), rest('members?select=email'), modelNames()]);
+  const d = digestItems(records || [], names, today), mail = renderEmail(d, today);
+  const result: Record<string, unknown> = { today, summary: mail.summary || 'nothing due' };
+  if (mail.summary) {
+    const to = opts.onlyEmail ? [opts.onlyEmail] : (members || []).map((m: any) => m.email);
+    result.email = await sendEmail(to, 'EB House Twin: ' + mail.summary, mail.html, mail.text);
+    const first = d.overdue[0] || d.due[0] || d.coming[0];
+    result.push = await pushAll({ title: 'EB House Twin', body: mail.summary.charAt(0).toUpperCase() + mail.summary.slice(1) + (first ? '. ' + first.title : ''), url: APP, tag: 'digest-' + today }, opts.onlyEmail);
+  }
+  if (!opts.force) await rest('digest_log', { method: 'POST', body: JSON.stringify({ day: today, summary: result }) });
+  return result;
+}
+
+async function handler(req: Request): Promise<Response> {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const action = new URL(req.url).searchParams.get('action') || '';
+  try {
+    if (action === 'vapid') return json({ publicKey: (await vapidKeys()).publicKey });
+    if (action === 'test' || action === 'preview') {
+      const email = await caller(req); if (!email) return json({ error: 'Sign in as a household member first.' }, 401);
+      if (action === 'test') return json(await pushAll({ title: 'EB House Twin', body: 'Notifications are working on this device.', url: APP, tag: 'test' }, email));
+      return json(await runDigest({ force: true, onlyEmail: email }));
+    }
+    const cron = await secret('cron');
+    if (!cron || req.headers.get('x-cron-secret') !== cron) return json({ error: 'not allowed' }, 403);
+    const body = await req.json().catch(() => ({}));
+    return json(await runDigest({ force: !!body.force }));
+  } catch (e) {
+    return json({ error: String((e as Error).message || e) }, 500);
+  }
+}
+if ((globalThis as any).Deno) (globalThis as any).Deno.serve(handler);
