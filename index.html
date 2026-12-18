@@ -20,7 +20,7 @@
 :root {
   --bg: #EDF1EC; --surface: #FFFFFF; --ink: #1C2A23; --muted: #5A6A61; --line: #CAD4CC;
   --room: #F6F8F4; --wall: #2B3832; --door: #8A6A45; --plan: #FFFFFF;
-  --accent: #D9602A; --accent-ink: #FFFFFF; --accent-soft: #FBE6DA;
+  --accent: #D9602A; --accent-ink: #FFFFFF; --accent-soft: #FBE6DA; --sel: #0AA5C2; --sel-soft: #CFF3FA;
   --high: #B93A2A; --med: #A77B12; --done: #3B7C54; --warn-soft: #FFF2CC;
   --lawn: #E3EEDB; --lawn-edge: #9DB58C; --pave: #E4E2DD; --roof: #D5D9D6; --zone: #EEF1EC; --zone-edge: #B9C3BB;
   --wood: #8B5A2B; --gate: #C98A2E; --glass: #3F86C9; --equip: #DDE3DF; --equip-edge: #7C8B83;
@@ -32,14 +32,14 @@
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #111714; --surface: #19211D; --ink: #E3EBE6; --muted: #98A79F; --line: #2D3A33;
   --room: #212A25; --wall: #C9D4CD; --door: #C9A272; --plan: #19211D;
-  --accent: #F08A4B; --accent-ink: #1A110B; --accent-soft: #3A2418;
+  --accent: #F08A4B; --accent-ink: #1A110B; --accent-soft: #3A2418; --sel: #22D3EE; --sel-soft: #0E3B45;
   --high: #EE7461; --med: #E0B54A; --done: #63B585; --warn-soft: #3A3218;
   --lawn: #1E2C20; --lawn-edge: #48624A; --pave: #2B2E2B; --roof: #333B37; --zone: #222A26; --zone-edge: #3B4741;
   --wood: #B98654; --gate: #E0A54E; --glass: #6FB0EA; --equip: #2E3833; --equip-edge: #8FA198; --sky3d: #24303A; --edge3d: #0B100D; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #111714; --surface: #19211D; --ink: #E3EBE6; --muted: #98A79F; --line: #2D3A33;
   --room: #212A25; --wall: #C9D4CD; --door: #C9A272; --plan: #19211D;
-  --accent: #F08A4B; --accent-ink: #1A110B; --accent-soft: #3A2418;
+  --accent: #F08A4B; --accent-ink: #1A110B; --accent-soft: #3A2418; --sel: #22D3EE; --sel-soft: #0E3B45;
   --high: #EE7461; --med: #E0B54A; --done: #63B585; --warn-soft: #3A3218;
   --lawn: #1E2C20; --lawn-edge: #48624A; --pave: #2B2E2B; --roof: #333B37; --zone: #222A26; --zone-edge: #3B4741;
   --wood: #B98654; --gate: #E0A54E; --glass: #6FB0EA; --equip: #2E3833; --equip-edge: #8FA198; --sky3d: #24303A; --edge3d: #0B100D; color-scheme: dark }
@@ -104,7 +104,7 @@ h1 { font-family: var(--display); font-size: 1.6rem; margin: 0; letter-spacing: 
 
 .room { outline: none; }
 .room path { fill: var(--room); stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.room.selected path { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+.room.selected path { fill: var(--sel-soft); stroke: var(--sel); stroke-width: 2; }
 .room:focus-visible path { stroke: var(--accent); stroke-width: 2; }
 .wall { fill: var(--wall); }
 .opening { fill: var(--plan); }
@@ -112,20 +112,20 @@ h1 { font-family: var(--display); font-size: 1.6rem; margin: 0; letter-spacing: 
 .el .leaf { stroke: var(--door); stroke-width: .3; stroke-linecap: round; fill: none; }
 .el .hit { fill: transparent; }
 .el.isasset .leaf { stroke: var(--accent); }
-.el.selected .leaf { stroke: var(--accent); stroke-width: .5; }
-.el.selected .hit, .el:focus-visible .hit { fill: var(--accent-soft); opacity: .8; }
+.el.selected .leaf { stroke: var(--sel); stroke-width: .5; }
+.el.selected .hit, .el:focus-visible .hit { fill: var(--sel-soft); opacity: .8; }
 .room.zone path { fill: var(--zone); stroke: var(--zone-edge); }
 .room.zone.z-Yard path { fill: var(--lawn); stroke: var(--lawn-edge); stroke-dasharray: 6 4; }
 .room.zone.z-Driveway path, .room.zone.z-Front path { fill: var(--pave); }
 .room.zone.z-House path { fill: var(--roof); stroke: var(--wall); }
-.room.zone.selected path { fill: var(--accent-soft); stroke: var(--accent); }
+.room.zone.selected path { fill: var(--sel-soft); stroke: var(--sel); }
 .backdrop { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; pointer-events: none; }
 .win .glass { stroke: var(--glass); stroke-width: .42; stroke-linecap: butt; }
 .win .mull { stroke: var(--plan); stroke-width: .12; }
 .win .hit { fill: transparent; }
 .win.isasset .glass { stroke: var(--accent); }
-.win.selected .glass { stroke: var(--accent); stroke-width: .6; }
-.win.selected .hit, .win:focus-visible .hit { fill: var(--accent-soft); opacity: .8; }
+.win.selected .glass { stroke: var(--sel); stroke-width: .6; }
+.win.selected .hit, .win:focus-visible .hit { fill: var(--sel-soft); opacity: .8; }
 .gel { outline: none; }
 .gel .shape { fill: var(--equip); stroke: var(--equip-edge); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .gel.c-Fence .shape { fill: var(--wood); stroke: none; }
@@ -133,8 +133,8 @@ h1 { font-family: var(--display); font-size: 1.6rem; margin: 0; letter-spacing: 
 .gel.c-Chimney .shape { fill: var(--wall); stroke: none; }
 .gel .hitline { fill: none; stroke: transparent; stroke-width: 18; vector-effect: non-scaling-stroke; }
 .gel.isasset .shape { fill: var(--accent); }
-.gel.selected .shape { fill: var(--accent); }
-.gel.selected .hitline, .gel:focus-visible .hitline { stroke: var(--accent-soft); stroke-opacity: .7; }
+.gel.selected .shape { fill: var(--sel); stroke: var(--sel); stroke-width: .15; }
+.gel.selected .hitline, .gel:focus-visible .hitline { stroke: var(--sel-soft); stroke-opacity: .7; }
 .rlabel { fill: var(--ink); font-family: var(--display); font-weight: 600; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .rlabel.small { fill: var(--muted); font-family: var(--mono); font-weight: 400; }
 .pin { cursor: pointer; outline: none; }
@@ -142,7 +142,7 @@ h1 { font-family: var(--display); font-size: 1.6rem; margin: 0; letter-spacing: 
 .pin .body { stroke: var(--plan); stroke-width: 2; }
 .pin text, .cluster text { fill: #fff; font: 700 11px var(--body); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .pin.done { opacity: .45; }
-.pin.sel .halo { fill: none; stroke: var(--accent); stroke-width: 3; }
+.pin.sel .halo { fill: none; stroke: var(--sel); stroke-width: 3; }
 .pin:focus-visible .halo { stroke: var(--ink); stroke-width: 2; }
 .pin.draft .body { stroke: var(--accent); stroke-dasharray: 3 2; fill: var(--surface); }
 .pin.draft text { fill: var(--accent); }
@@ -3197,21 +3197,21 @@ const V3 = (() => {
   /* ---------- highlights (selected element, promoted assets) ---------- */
   function paint(){
     if (!ready) return;
-    const accent = new T.Color(css('--accent') || '#D9602A'), want = new Map(), hi = highlightId();
+    const accent = new T.Color(css('--accent') || '#D9602A'), selc = new T.Color(css('--sel') || '#0AA5C2'), want = new Map(), hi = highlightId();
     for (const id of parts.keys()) if (!isRoom(id) && isAsset(id)) want.set(id, 'tint');
     if (hi && parts.has(hi)) want.set(hi, 'sel');
     const dirty = new Set();
     new Set([...lastPaint.keys(), ...want.keys()]).forEach(id => {
       if (lastPaint.get(id) === want.get(id)) return;
       (parts.get(id) || []).forEach(({lay, start, count}) => {
-        const mode = want.get(id), c = mode === 'sel' ? accent : mode === 'tint' ? lay.base.clone().lerp(accent, 0.35) : lay.base;
+        const mode = want.get(id), c = mode === 'sel' ? selc : mode === 'tint' ? lay.base.clone().lerp(accent, 0.35) : lay.base;
         for (let i = start*9; i < (start+count)*9; i += 3){ lay.col[i] = c.r; lay.col[i+1] = c.g; lay.col[i+2] = c.b; }
         dirty.add(lay);
       });
     });
     dirty.forEach(l => { l.mesh.geometry.attributes.color.needsUpdate = true; });
     lastPaint = want;
-    rooms.forEach(m => { m.material.color.set(accent); m.material.opacity = m.userData.roomId === hi ? 0.32 : 0; });
+    rooms.forEach(m => { m.material.color.set(selc); m.material.opacity = m.userData.roomId === hi ? 0.32 : 0; });
     pins(); request();
   }
 
@@ -3220,7 +3220,7 @@ const V3 = (() => {
   function pinTexture(color, letter, selected, done){
     const key = [color, letter, selected, done].join('|'); if (tex.has(key)) return tex.get(key);
     const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
-    if (selected){ g.beginPath(); g.arc(32, 32, 30, 0, 7); g.fillStyle = css('--accent') || '#D9602A'; g.fill(); }
+    if (selected){ g.beginPath(); g.arc(32, 32, 30, 0, 7); g.fillStyle = css('--sel') || '#0AA5C2'; g.fill(); }
     g.beginPath(); g.arc(32, 32, 22, 0, 7); g.fillStyle = color; g.globalAlpha = done ? 0.5 : 1; g.fill();
     g.lineWidth = 4; g.strokeStyle = '#ffffff'; g.stroke(); g.globalAlpha = 1;
     g.fillStyle = '#ffffff'; g.font = '700 24px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(letter, 32, 33);
