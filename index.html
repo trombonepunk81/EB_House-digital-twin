@@ -364,6 +364,27 @@ table.grid { border-collapse: separate; border-spacing: 0; font-size: .86rem; mi
 .bulkbar .ghost.danger { color: var(--high); }
 .bulkbar .ghost.danger.arm { background: var(--high); color: #fff; border-color: var(--high); }
 .bulkbar .textbtn { color: var(--surface); }
+/* Asset details: grouped fields, photo strips */
+.fgroup { border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; }
+.fgroup > summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; padding: 12px 0; font: 600 .78rem var(--body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.fgroup > summary::-webkit-details-marker { display: none; }
+.fgroup > summary::after { content: '▾'; margin-left: 8px; transition: transform .15s; }
+.fgroup:not([open]) > summary::after { transform: rotate(-90deg); }
+.fgroup > summary .n { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.fgroup[open] { padding-bottom: 12px; }
+.fgroup .pstrip { margin-bottom: 10px; }
+.pstrip { display: grid; gap: 8px; justify-items: start; }
+.pstrip .empty { margin: 0; }
+textarea.mono { font: 400 13px/1.45 var(--mono); }
+.assetlink { display: flex; gap: 10px; align-items: center; }
+.assetlink select { flex: 1; min-width: 0; }
+.packprev { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+.packprev ul { margin: 0; padding-left: 18px; font-size: .88rem; }
+.peek.hasimg { grid-template-columns: 64px minmax(0,1fr) auto; }
+.peek .pkimg { width: 64px; height: 64px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); padding: 0; background: var(--bg); cursor: pointer; }
+.peek .pkimg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.viewonly .panel .assetlink select:disabled { pointer-events: none; }
+
 /* Phones: the table becomes a list of cards */
 .tchead { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .tcards { display: flex; flex-direction: column; }
@@ -539,13 +560,20 @@ const DEFAULT_TYPES = [
   {id:'repair', name:'Repair', color:'#C8452D'}, {id:'maint', name:'Maintenance', color:'#2F6FD1'},
   {id:'clean', name:'Cleaning', color:'#14917F'}, {id:'inspect', name:'Inspection', color:'#7A4CC2'},
   {id:'project', name:'Project', color:'#B7791F'}, {id:'yard', name:'Yard work', color:'#4F8A1F'}];
-const F = (name, type='text') => ({name, type});
-const BASE = [F('Manufacturer'), F('Model'), F('Serial'), F('Install date','date'), F('Warranty end','date'), F('Cost'), F('Vendor / installer')];
+const F = (name, type='text', g='') => ({name, type, g});
+const NP = 'Nameplate', EL = 'Electrical', SV = 'Service & warranty', FGROUPS = [NP, EL, SV];
+// Equipment fields, grouped. 'long' = multi-line text, 'asset' = link to another asset.
+const EQ_NP = [F('Manufacturer','text',NP), F('Brand','text',NP), F('Model','text',NP), F('Serial','text',NP), F('Manufactured','date',NP), F('Capacity','text',NP), F('Efficiency','text',NP)];
+const EQ_REST = [F('Full nameplate','long',NP),
+  F('Circuit #','text',EL), F('Voltage / phase','text',EL), F('Breaker size','text',EL), F('Min circuit amps','text',EL),
+  F('Install date','date',SV), F('Warranty end','date',SV), F('Purchased from','text',SV), F('Cost','text',SV), F('Vendor / installer','text',SV), F('Service contact','text',SV)];
+const BASE = [...EQ_NP, ...EQ_REST];
 const DEFAULT_CAT_FIELDS = {
   'Room': [F('Paint color'), F('Flooring'), F('Ceiling height')],
   'Outdoor area': [F('Surface / material'), F('Last treated','date'), F('Vendor / installer')],
   'Fence / gate': [F('Material'), F('Height'), F('Installed','date'), F('Installer'), F('Last stained / sealed','date')],
-  'Appliance': BASE, 'HVAC': [...BASE, F('Filter size')], 'Plumbing': BASE, 'Electrical': BASE, 'Electronics': BASE,
+  'Appliance': BASE, 'HVAC': [F('Filter size'), F('Paired with','asset'), ...EQ_NP, F('Refrigerant','text',NP), F('Fuel','text',NP), ...EQ_REST],
+  'Plumbing': [...EQ_NP, F('Fuel','text',NP), ...EQ_REST], 'Electrical': BASE, 'Electronics': BASE,
   'Furniture': [F('Purchased','date'), F('Cost'), F('Store')],
   'Door / window': [F('Manufacturer'), F('Model'), F('Size'), F('Install date','date')],
   'Structure': [F('Material'), F('Install date','date'), F('Installer')],
@@ -990,7 +1018,14 @@ function defaults(s){
   s.people = s.people?.length ? s.people : ['Me','Partner','Kids'];
   s.types = s.types?.length ? s.types : DEFAULT_TYPES.map(t => ({...t}));
   s.catFields = s.catFields || {};
-  Object.entries(DEFAULT_CAT_FIELDS).forEach(([k,v]) => { if (!s.catFields[k]) s.catFields[k] = JSON.parse(JSON.stringify(v)); });
+  Object.entries(DEFAULT_CAT_FIELDS).forEach(([k,v]) => {
+    const have = s.catFields[k]; if (!have){ s.catFields[k] = JSON.parse(JSON.stringify(v)); return; }
+    const key = f => f.name.toLowerCase(), byName = new Map(have.map(f => [key(f), f]));
+    const out = v.map(d => { const ex = byName.get(key(d)); if (!ex) return {...d};
+      if (ex.g === undefined) ex.g = d.g; if (ex.type === 'text' && (d.type === 'long' || d.type === 'asset')) ex.type = d.type; return ex; });
+    const names = new Set(v.map(key)); have.forEach(f => { if (!names.has(key(f))) out.push(f); });
+    if (JSON.stringify(out) !== JSON.stringify(have)) s.catFields[k] = out;
+  });
   s.assets = s.assets || {}; s.refs = s.refs || {}; s.tasks = s.tasks || [];
   s.tasks.forEach(t => { t.refs = t.refs || []; t.comments = t.comments || [];
     if (t.status === 'done' && !t.doneAt){ const c = t.comments.filter(c => c.sys && c.text === 'marked this done').pop(); t.doneAt = c ? c.at : (t.created || Date.now()); } });
@@ -1284,7 +1319,11 @@ function renderPeek(){
         <span class="pkmeta">${promoted ? `<span>${n ? n + ' open ' + (n > 1 ? 'tasks' : 'task') : 'No open tasks'}</span>` : `<span>${VIEW ? 'Not tracked as an asset' : 'Tap Details to make it an asset'}</span>`}</span></button>
       <div class="pkbtns"><button type="button" class="primary" data-pk="details">Details</button><div class="pkrow"><button type="button" class="pkx" data-pk="close" aria-label="Close">✕</button></div></div>`;
   }
-  pk.innerHTML = html;
+  const ph = t ? t.refs.find(r => state.refs[r]?.kind === 'photo') || (t.assetId && state.assets[t.assetId]?.photos?.[0])
+               : (state.assets[aid]?.photos?.[0] || state.assets[aid]?.nameplate?.[0]);
+  pk.classList.toggle('hasimg', !!ph);
+  pk.innerHTML = (ph ? `<button type="button" class="pkimg" data-pk="details" aria-label="Details"><img data-src-ref="${esc(ph)}" alt=""></button>` : '') + html;
+  hydrate(pk);
   pk.closest('.mapcard').style.setProperty('--peekh', pk.offsetHeight + 'px');
 }
 $('peek').addEventListener('click', e => {
@@ -1463,24 +1502,56 @@ function assetView(id){
       ${tasks.length ? `<ul class="tasks">${tasks.map(t => taskRow(t, id)).join('')}</ul>` : '<p class="empty">No tasks yet.</p>'}
       ${room ? '<p class="hint">Shows tasks attached to this room and anything pinned inside it.</p>' : ''}`;
   } else if (assetTab === 'details'){
-    const cat = catOf(id), defs = state.catFields[cat] || [], vals = A(id).fields;
-    body = `${facts}
+    const cat = catOf(id), defs = state.catFields[cat] || [], a = A(id), vals = a.fields, val = f => String(vals[f.name] || '').trim();
+    const idx = defs.map((f, i) => [f, i]), shown = ([f]) => !VIEW || val(f);
+    const general = idx.filter(([f]) => !FGROUPS.includes(f.g) && shown([f]));
+    const groupHtml = g => {
+      const items = idx.filter(([f]) => f.g === g); if (!items.length) return '';
+      const filled = items.filter(([f]) => val(f)).length, plates = g === NP ? (a.nameplate || []).length : 0;
+      if (VIEW && !filled && !plates) return '';
+      return `<details class="fgroup"${filled || plates ? ' open' : ''}><summary><span>${esc(g)}</span><span class="n">${filled} of ${items.length}</span></summary>
+        ${g === NP ? photoStrip(id, 'plate') : ''}<div class="grid2">${items.filter(shown).map(([f, i]) => fieldInput(id, f, i, vals)).join('')}</div></details>`;
+    };
+    const nPhotos = (a.photos || []).length;
+    body = `${!VIEW || nPhotos ? `<section class="sect"><h3>Photos <span class="n">${nPhotos}</span></h3>${photoStrip(id, 'photo')}</section>` : ''}
+      ${facts}
       <div class="grid2">
         ${!room ? `<label class="f full">Name<input id="a-name" data-aname="1" value="${esc(nameOf(id))}" autocomplete="off"></label>
           <label class="f full">Category<select id="a-cat" data-acat="1">${Object.keys(state.catFields).filter(c => c !== 'Room').map(c => opt(c, c, cat)).join('')}</select></label>` : ''}
-        ${defs.map((f,i) => `<label class="f${f.type==='date'?'':' full'}">${esc(f.name)}<input id="af-${i}" type="${f.type==='date'?'date':'text'}" data-af="${esc(f.name)}" value="${esc(vals[f.name]||'')}" autocomplete="off"></label>`).join('')}
-        <label class="f full">Notes<textarea id="af-notes" data-af="Notes" rows="3">${esc(vals.Notes||'')}</textarea></label>
+        ${general.map(([f, i]) => fieldInput(id, f, i, vals)).join('')}
       </div>
+      ${FGROUPS.map(groupHtml).join('')}
+      ${!VIEW || val({name:'Notes'}) ? `<div class="grid2"><label class="f full">Notes<textarea id="af-notes" data-af="Notes" rows="${Math.min(10, Math.max(3, (vals.Notes || '').split('\n').length + 1))}">${esc(vals.Notes||'')}</textarea></label></div>` : ''}
       ${schedSection(id)}
       ${attrsSection(id, cat)}
       <section class="sect"><h3>Standard fields for every ${esc(cat)}</h3>
       <form class="fieldadd" id="fieldform"><label class="vh" for="nf-name">New field name</label><input id="nf-name" placeholder="New field, e.g. Filter size" required autocomplete="off">
-        <label class="vh" for="nf-type">Field type</label><select id="nf-type"><option value="text">Text</option><option value="date">Date</option></select><button class="ghost" type="submit">Add</button></form>
+        <label class="vh" for="nf-type">Field type</label><select id="nf-type"><option value="text">Text</option><option value="date">Date</option><option value="long">Long text</option></select><button class="ghost" type="submit">Add</button></form>
       <p class="hint">Adds the field to every ${esc(cat)}${cat==='Room'?'':' asset'}, like the ones above.</p></section>`;
   } else {
     body = refsSection('asset:'+id, A(id).refs);
   }
   return `${head}${seg}${body}${!room ? `<button type="button" class="textbtn" data-act="unpromote">${armed==='unpromote' ? 'Tap again to remove from assets' : 'Remove from assets'}</button>` : ''}`;
+}
+
+const WIDE = new Set(['manufacturer', 'model', 'capacity', 'efficiency', 'refrigerant', 'fuel', 'voltage / phase', 'breaker size', 'service contact', 'vendor / installer', 'purchased from']);
+function fieldInput(id, f, i, vals){
+  const v = vals[f.name] || '', g = FGROUPS.includes(f.g);
+  if (f.type === 'long') return `<label class="f full">${esc(f.name)}<textarea id="af-${i}" data-af="${esc(f.name)}" class="mono" rows="${Math.min(14, Math.max(3, v.split('\n').length + 1))}">${esc(v)}</textarea></label>`;
+  if (f.type === 'asset'){
+    const all = model.levels.flatMap((L, li) => assetsOn(li)).filter(x => x !== id && !isRoom(x));
+    return `<label class="f full">${esc(f.name)}<span class="assetlink"><select id="af-${i}" data-af="${esc(f.name)}">${opt('', '—', v)}${all.map(x => opt(x, nameOf(x), v)).join('')}${v && !all.includes(v) ? opt(v, nameOf(v), v) : ''}</select>${v && els[v] ? `<button type="button" class="textbtn accent" data-act="gotoasset" data-asset="${esc(v)}">Open</button>` : ''}</span></label>`;
+  }
+  const half = f.type === 'date' || (g && !WIDE.has(f.name.toLowerCase()));
+  return `<label class="f${half ? '' : ' full'}">${esc(f.name)}<input id="af-${i}" type="${f.type === 'date' ? 'date' : 'text'}" data-af="${esc(f.name)}" value="${esc(v)}" autocomplete="off"></label>`;
+}
+function photoStrip(id, slot){
+  const owner = slot + ':' + id, key = slot === 'photo' ? 'photos' : 'nameplate', list = (A(id)[key] || []).map(r => state.refs[r]).filter(Boolean);
+  const del = r => VIEW ? '' : `<button type="button" class="rdel${armed==='ref:'+r.id?' arm':''}" data-act="delref" data-owner="${owner}" data-ref="${r.id}" aria-label="Remove photo">${armed==='ref:'+r.id?'Remove':'×'}</button>`;
+  const sid = owner.replace(/[^a-z0-9]/gi, '');
+  return `<div class="pstrip">${list.length ? `<div class="photos">${list.map(r => `<div class="ph"><button type="button" class="thumb" data-act="viewref" data-ref="${r.id}" aria-label="View ${esc(r.name)}"><img data-src-ref="${r.id}" alt=""></button>${del(r)}</div>`).join('')}</div>`
+      : VIEW ? '' : `<p class="empty">${slot === 'photo' ? 'Photos of the asset itself: how it looks, where it sits.' : 'A photo of the nameplate sticker, so the original is always here to check.'}</p>`}
+    ${VIEW ? '' : `<label class="chipbtn">+ ${slot === 'photo' ? 'Photos' : 'Nameplate photo'}<input class="vh" type="file" accept="image/*" multiple data-act="addfile" data-owner="${owner}" id="pp-${sid}"></label>`}</div>`;
 }
 
 function schedSection(id){
@@ -1549,8 +1620,92 @@ function newView(){
 
 let signinEmail = '', codeSent = false;
 
+/* ---------- Update packs: asset details + photos prepared outside the app (e.g. read from nameplate photos) ----------
+   A .zip with manifest.json {pack:'eb-twin-update', version:1, title, assets:[{id, name?, category?, fields:{}, notesAppend?,
+   photos:[file], nameplate:[file], refs:[{file|url, name}], schedules:[{name, every, unit, lead, last, next}]}], tasks:[{title, assetId, typeId, priority, due}]}.
+   Importing never deletes anything: a field it changes keeps its old value in Notes, and photos, schedules and tasks already there are skipped. */
+let pack = null, packBusy = false;
+async function readPack(file){
+  const z = await XL.unzip(await file.arrayBuffer());
+  let m; try { m = JSON.parse(await z.text('manifest.json') || 'null'); } catch(e){ m = null; }
+  if (!m || m.pack !== 'eb-twin-update') throw new Error("it isn't an EB House Twin update pack");
+  const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's'), lines = [];
+  (m.assets || []).forEach(x => {
+    if (!els[x.id]){ lines.push('Skipped ' + (x.label || x.id) + ': not in this model'); return; }
+    const cur = state.assets[x.id]?.fields || {}, parts = [];
+    if (x.name && x.name !== nameOf(x.id)) parts.push('renamed to "' + x.name + '"');
+    const nf = Object.entries(x.fields || {}).filter(([k, v]) => String(cur[k] || '').trim() !== String(v).trim()).length;
+    if (nf) parts.push(plural(nf, 'field'));
+    const a = state.assets[x.id] || {}, have = key => new Set((a[key] || []).map(r => state.refs[r]?.name));
+    const fresh = (items, key) => (items || []).filter(r => { const it = typeof r === 'string' ? {file: r} : r; return !have(key).has(it.name || (it.file || '').split('/').pop() || 'Link'); }).length;
+    const np = fresh(x.photos, 'photos'), nn = fresh(x.nameplate, 'nameplate'), nr = fresh(x.refs, 'refs');
+    if (np) parts.push(plural(np, 'photo'));
+    if (nn) parts.push(plural(nn, 'nameplate photo'));
+    if (nr) parts.push(plural(nr, 'reference'));
+    (x.schedules || []).filter(sc => !(a.schedules || []).some(o => o.name.toLowerCase() === sc.name.toLowerCase())).forEach(sc => parts.push('schedule "' + sc.name + '"'));
+    if (x.notesAppend && !String(cur.Notes || '').includes(x.notesAppend)) parts.push('notes');
+    lines.push((x.name || nameOf(x.id)) + ': ' + (parts.join(', ') || 'nothing new'));
+  });
+  (m.tasks || []).filter(t => !state.tasks.some(o => o.assetId === t.assetId && o.title.toLowerCase() === t.title.toLowerCase()))
+    .forEach(t => lines.push('New task: ' + t.title + (els[t.assetId] ? ' (' + nameOf(t.assetId) + ')' : '')));
+  return {file: file.name, m, z, lines};
+}
+async function applyPack(){
+  if (!pack || packBusy) return;
+  const {m, z} = pack; packBusy = true; renderPanel(); let n = 0;
+  try {
+    for (const x of m.assets || []){
+      if (!els[x.id]) continue;
+      const a = A(x.id), moved = [];
+      if (x.name && x.name !== nameOf(x.id)){ moved.push('Earlier name: ' + nameOf(x.id)); a.name = x.name; n++; }
+      if (x.category && x.category !== catOf(x.id)){ a.category = x.category; n++; }
+      for (const [k, v] of Object.entries(x.fields || {})){
+        const old = String(a.fields[k] || '').trim(); if (old === String(v).trim()) continue;
+        if (old && k !== 'Notes') moved.push('Earlier ' + k + ': ' + old);
+        a.fields[k] = v; n++;
+      }
+      const add = [x.notesAppend, ...moved].filter(t => t && !String(a.fields.Notes || '').includes(t));
+      if (add.length){ a.fields.Notes = [String(a.fields.Notes || '').trim(), ...add].filter(Boolean).join('\n\n'); n++; }
+      for (const [slot, items] of [['photo', x.photos], ['plate', x.nameplate], ['asset', x.refs]]){
+        for (const raw of items || []){
+          const it = typeof raw === 'string' ? {file: raw} : raw, list = ownerRefs(slot + ':' + x.id), name = it.name || (it.file || '').split('/').pop() || 'Link';
+          if (list.some(r => state.refs[r]?.name === name)) continue;                     // already imported
+          if (it.url){ const id = uid(); state.refs[id] = {id, kind:'link', name, url: it.url, added: Date.now(), by: state.me}; list.push(id); n++; continue; }
+          const bytes = await z.bytes(it.file); if (!bytes) continue;
+          const mime = it.mime || (/\.png$/i.test(it.file) ? 'image/png' : /\.pdf$/i.test(it.file) ? 'application/pdf' : 'image/jpeg');
+          const blob = new Blob([bytes], {type: mime}), id = uid();
+          if (!(await dbPut('files', id, blob))) continue;
+          state.refs[id] = {id, kind: /^image\//.test(mime) ? 'photo' : 'file', name, mime, size: blob.size, added: Date.now(), by: state.me};
+          list.push(id); n++;
+        }
+      }
+      for (const sc of x.schedules || []){
+        a.schedules = a.schedules || [];
+        if (a.schedules.some(o => o.name.toLowerCase() === sc.name.toLowerCase())) continue;
+        const o = {id: uid(), name: sc.name, every: sc.every || null, unit: sc.unit || 'months', last: sc.last || '', next: sc.next || '', lead: sc.lead ?? 14};
+        if (!o.next && o.every && o.last) o.next = addInterval(o.last, o.every, o.unit);
+        a.schedules.push(o); n++;
+      }
+    }
+    for (const t of m.tasks || []){
+      if (!els[t.assetId] || state.tasks.some(o => o.assetId === t.assetId && o.title.toLowerCase() === t.title.toLowerCase())) continue;
+      Table.makeTask(t); n++;
+    }
+  } catch(e){ toast('Import stopped: ' + e.message); }
+  packBusy = false; pack = null; save(); runSchedules(); renderAll(); queueOverlay();
+  toast(n ? 'Imported ' + n + ' change' + (n === 1 ? '' : 's') + '. Photos upload as it syncs.' : 'Nothing new to import');
+}
+function packSection(){
+  return `<section class="sect" id="pack-sect"><h3>Import an update pack</h3>
+    <p class="hint">An update pack (.zip) holds asset details and photos prepared for you, for example read from nameplate photos. You see what it changes before anything is saved, and old values are kept in Notes.</p>
+    ${pack ? `<div class="packprev"><strong>${esc(pack.m.title || pack.file)}</strong><ul>${pack.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
+        <div class="tvbtns"><button type="button" class="primary" data-act="packapply"${packBusy ? ' disabled' : ''}>${packBusy ? 'Importing…' : 'Import it'}</button><button type="button" class="ghost" data-act="packcancel"${packBusy ? ' disabled' : ''}>Cancel</button></div></div>`
+      : `<label class="chipbtn">Choose update pack…<input class="vh" type="file" accept=".zip,application/zip" id="pack-file"></label>`}</section>`;
+}
+
 /* ---------- View-only share links (Settings) ---------- */
 let shares = null, sharesLoading = false;
+const assetRefIds = id => { const a = state.assets[id] || {}; return [...(a.photos || []), ...(a.nameplate || []), ...(a.refs || [])]; };
 const shareURL = t => location.origin + location.pathname + '#view=' + t;
 async function loadShares(){
   if (!Cloud.on() || sharesLoading) return; sharesLoading = true;
@@ -1702,6 +1857,7 @@ function settingsView(){
       <form class="fieldadd" id="personform" style="grid-template-columns:minmax(0,1fr) auto"><label class="vh" for="np-name">New person</label><input id="np-name" placeholder="Add a person" required autocomplete="off"><button class="ghost" type="submit">Add</button></form>
     </section>
     ${syncSection()}
+    ${packSection()}
     ${shareSection()}
     ${notifSection()}
     ${shellMQ.matches ? `<section class="sect"><h3>Phone layout</h3>
@@ -1745,7 +1901,9 @@ function renderAll(){ renderFilters(); renderSub(); renderTabs(); renderBase(); 
 /* ================= References ================= */
 function ownerRefs(owner){
   const [kind, id] = [owner.slice(0, owner.indexOf(':')), owner.slice(owner.indexOf(':')+1)];
-  if (kind === 'task') return taskById(id)?.refs; return A(id).refs;
+  if (kind === 'task') return taskById(id)?.refs;
+  const a = A(id); if (kind === 'photo') return a.photos || (a.photos = []); if (kind === 'plate') return a.nameplate || (a.nameplate = []);
+  return a.refs;
 }
 function shrinkToBlob(file, max=1600){
   return new Promise((res, rej) => {
@@ -1816,13 +1974,14 @@ const XL = (() => {
       out[name] = {method, raw: u8.subarray(start, start + csize)};
       p += 46 + nl + xl + cl;
     }
-    return async name => {
+    const bytes = async name => {
       const f = out[name]; if (!f) return null;
       let d = f.raw;
       if (f.method === 8) d = new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
       else if (f.method !== 0) throw new Error('it uses a compression this app cannot read');
-      return dec.decode(d);
+      return d;
     };
+    return {bytes, names: Object.keys(out), text: async name => { const d = await bytes(name); return d == null ? null : dec.decode(d); }};
   }
   const x = s => String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const col = i => { let s = ''; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
@@ -1866,7 +2025,7 @@ const XL = (() => {
     return zip(files);
   }
   async function read(buf){                          // -> {sheet name: rows (arrays of cell values)}
-    const get = await unzip(buf), P = new DOMParser(), doc = s => P.parseFromString(s, 'application/xml');
+    const get = (await unzip(buf)).text, P = new DOMParser(), doc = s => P.parseFromString(s, 'application/xml');
     const tags = (d, n) => Array.from(d.getElementsByTagNameNS('*', n));
     const wbx = await get('xl/workbook.xml'); if (!wbx) throw new Error('it has no workbook inside');
     const rels = {}; tags(doc(await get('xl/_rels/workbook.xml.rels') || '<r/>'), 'Relationship').forEach(r => rels[r.getAttribute('Id')] = r.getAttribute('Target'));
@@ -1892,7 +2051,7 @@ const XL = (() => {
     }
     return out;
   }
-  return {write, read, col};
+  return {write, read, col, unzip};
 })();
 
 /* ================= Table view: spreadsheet-style editing, photos, Excel round trip ================= */
@@ -2053,6 +2212,12 @@ const Table = (() => {
       <label class="tadd" for="${fid}" title="Add a photo or file">+</label><input class="vh" type="file" id="${fid}" data-tact="addfile" data-owner="${esc(owner)}" data-cell="${esc(owner)}|file"></div>`;
   }
   const match = s => !q || s.toLowerCase().includes(q.toLowerCase());
+  function tcellField(f, id, c){
+    const v = state.assets[id]?.fields?.[f.name] || '', at = `data-k="f:${esc(f.name)}" data-cell="${esc(c)}f:${esc(f.name)}" aria-label="${esc(f.name)}"`;
+    if (f.type === 'asset') return `<span class="cell" style="display:block">${esc(v ? nameOf(v) : '—')}</span>`;
+    if (f.type === 'long') return `<textarea class="cell" rows="${VIEW ? Math.max(2, v.split('\n').length) : 2}" ${at}>${esc(v)}</textarea>`;
+    return `<input class="cell" type="${f.type === 'date' ? 'date' : 'text'}" ${at} value="${esc(v)}" autocomplete="off">`;
+  }
 
   const TCOLS = [
     {k:'title', h:'Task', w:220, stick:true, v:t => t.title.toLowerCase()}, {k:'typeId', h:'Type', w:130, v:t => typeOf(t.typeId).name},
@@ -2133,7 +2298,7 @@ const Table = (() => {
     const cols = [{k:'name', h:'Name', w:200, stick:true, v:id => nameOf(id).toLowerCase()}, {k:'category', h:'Category', w:150, v:id => catOf(id)}, {k:'level', h:'Level', w:110, v:id => els[id].level},
       {k:'open', h:'Open tasks', w:70, v:id => -openCount(id)}, ...defs.map(f => ({k:'f:' + f.name, h:f.name, w: f.type === 'date' ? 146 : 170, v:id => fv(id, f.name) || '~'})),
       {k:'f:Notes', h:'Notes', w:260, v:id => fv(id, 'Notes') || '~'}, {k:'sch', h:'Schedules', w:70, v:id => -(state.assets[id]?.schedules?.length || 0)},
-      {k:'refs', h:'Photos & files', w:150, v:id => -(state.assets[id]?.refs?.length || 0)}, {k:'openbtn', h:'', w:60}];
+      {k:'refs', h:'Photos & files', w:150, v:id => -assetRefIds(id).length}, {k:'openbtn', h:'', w:60}];
     const all = ordered('assets', allAssets(), id => id, cols, a => a);
     const list = all.filter(id => (aCat === 'all' || catOf(id) === aCat) && match([nameOf(id), catOf(id), levelName(els[id].level), fv(id, 'Notes')].join(' ')));
     const cats = Object.keys(state.catFields).filter(c => c !== 'Room').map(c => [c, c]);
@@ -2144,24 +2309,24 @@ const Table = (() => {
         <td${room ? ' class="ro"' : ''}>${room ? esc(cat) : selCell(`data-k="category" data-cell="${esc(c)}category" aria-label="Category"`, cats.some(x => x[0] === cat) ? cats : [[cat, cat], ...cats], cat)}</td>
         <td class="ro">${esc(levelName(els[id].level))}</td>
         <td class="ro num">${n || ''}</td>
-        ${defs.map(f => `<td><input class="cell" type="${f.type === 'date' ? 'date' : 'text'}" data-k="f:${esc(f.name)}" data-cell="${esc(c)}f:${esc(f.name)}" value="${esc(fv(id, f.name))}" aria-label="${esc(f.name)}" autocomplete="off"></td>`).join('')}
+        ${defs.map(f => f.type === 'asset' ? `<td class="ro">${esc(fv(id, f.name) ? nameOf(fv(id, f.name)) : '')}</td>` : `<td>${tcellField(f, id, c)}</td>`).join('')}
         <td><textarea class="cell" rows="1" data-k="f:Notes" data-cell="${esc(c)}f:Notes" aria-label="Notes">${esc(fv(id, 'Notes'))}</textarea></td>
         <td class="ro num">${ns || ''}</td>
-        <td>${refsCell('asset:' + id, state.assets[id]?.refs || [])}</td>
+        <td>${refsCell('asset:' + id, assetRefIds(id))}</td>
         <td><button type="button" class="topen" data-tact="open" data-kind="a" data-id="${esc(id)}">Open</button></td></tr>`;
     };
     if (narrow()){
       const card = id => {
         const key = 'a:' + id, ex = openCard === key, room = isRoom(id), cat = catOf(id), n = openCount(id), ns = state.assets[id]?.schedules?.length || 0, c = 'a|' + id + '|';
-        const fdefs = (state.catFields[cat] || []).filter(f => f.name.toLowerCase() !== 'notes'), filled = fdefs.filter(f => fv(id, f.name)), notes = fv(id, 'Notes'), refs = state.assets[id]?.refs || [];
-        const fields = (VIEW ? filled : fdefs).map(f => fl(f.name, `<input class="cell" type="${f.type === 'date' ? 'date' : 'text'}" data-k="f:${esc(f.name)}" data-cell="${esc(c)}f:${esc(f.name)}" value="${esc(fv(id, f.name))}" autocomplete="off">`, f.type !== 'date')).join('');
+        const fdefs = (state.catFields[cat] || []).filter(f => f.name.toLowerCase() !== 'notes'), filled = fdefs.filter(f => fv(id, f.name)), notes = fv(id, 'Notes'), refs = assetRefIds(id);
+        const fields = (VIEW ? filled : fdefs).map(f => fl(f.name, tcellField(f, id, c), f.type !== 'date')).join('');
         const meta = [n && `${n} open ${n > 1 ? 'tasks' : 'task'}`, ns && `${ns} schedule${ns > 1 ? 's' : ''}`, filled.length && `${filled.length} detail${filled.length > 1 ? 's' : ''}`, refs.length && `${refs.length} ${refs.length > 1 ? 'refs' : 'ref'}`].filter(Boolean);
         return `<div class="tcard nochk" data-kind="a" data-id="${esc(id)}">
           ${cardMain(key, `<span class="tctitle">${esc(nameOf(id))}</span><span class="tcplace">${esc(cat)} · ${esc(levelName(els[id].level))}</span>${meta.length ? `<span class="tcmeta">${meta.map(m => `<span>${esc(m)}</span>`).join('')}</span>` : ''}${notes && !ex ? `<span class="tcnote">${esc(notes)}</span>` : ''}`)}
           <button type="button" class="tcopen" data-tact="open" data-kind="a" data-id="${esc(id)}">Open</button>
           ${ex ? `<div class="tcedit">${room ? '' : fl('Name', `<input class="cell" data-k="name" data-cell="${esc(c)}name" value="${esc(nameOf(id))}" autocomplete="off">`, 1) + fl('Category', selCell(`data-k="category" data-cell="${esc(c)}category"`, cats.some(x => x[0] === cat) ? cats : [[cat, cat], ...cats], cat), 1)}
             ${fields}${VIEW && !notes ? '' : fl('Notes', `<textarea class="cell" rows="3" data-k="f:Notes" data-cell="${esc(c)}f:Notes">${esc(notes)}</textarea>`, 1)}
-            ${VIEW && !filled.length && !notes ? '<p class="hint full">No details filled in yet.</p>' : ''}<div class="full">${refsCell('asset:' + id, refs)}</div></div>` : thumbs(refs)}
+            ${VIEW && !filled.length && !notes ? '<p class="hint full">No details filled in yet.</p>' : ''}<div class="full">${refsCell('asset:' + id, assetRefIds(id))}</div></div>` : thumbs(assetRefIds(id))}
         </div>`;
       };
       return `${cardHead(list.length, 'asset', false, false)}<div class="tcards">${list.map(card).join('') || '<p class="empty" style="padding:14px">No assets match.</p>'}</div>`;
@@ -2323,10 +2488,10 @@ const Table = (() => {
     ids.forEach(id => (state.catFields[catOf(id)] || []).forEach(f => { if (f.name.toLowerCase() !== 'notes' && (!ftype.has(f.name) || f.type === 'date')) ftype.set(f.name, f.type); }));
     const fnames = [...ftype.keys()];
     const acols = [{h:'ID', w:12, hidden:true}, {h:'Level', w:14, ro:true}, {h:'Name', w:30}, {h:'Category', w:16, list:ref('Categories')}, {h:'Open tasks', w:11, ro:true},
-      ...fnames.map(n => ({h:n, w: ftype.get(n) === 'date' ? 13 : Math.min(30, Math.max(12, n.length + 3)), date: ftype.get(n) === 'date'})), {h:'Notes', w:44}, {h:'Photos & files', w:30, ro:true}];
+      ...fnames.map(n => ({h:n, w: ftype.get(n) === 'date' ? 13 : ftype.get(n) === 'long' ? 50 : Math.min(30, Math.max(12, n.length + 3)), date: ftype.get(n) === 'date', ro: ftype.get(n) === 'asset'})), {h:'Notes', w:44}, {h:'Photos & files', w:30, ro:true}];
     const arows = ids.map(id => { const cat = catOf(id), has = new Set((state.catFields[cat] || []).map(f => f.name)), vals = state.assets[id]?.fields || {}, room = isRoom(id);
       return [id, levelName(els[id].level), room ? {v:nameOf(id), ro:true} : nameOf(id), room ? {v:cat, ro:true} : cat, openCount(id) || '',
-        ...fnames.map(n => has.has(n) ? (vals[n] || '') : {v:'', na:true}), vals.Notes || '', refNames(state.assets[id]?.refs)]; });
+        ...fnames.map(n => !has.has(n) ? {v:'', na:true} : ftype.get(n) === 'asset' ? (vals[n] ? nameOf(vals[n]) : '') : (vals[n] || '')), vals.Notes || '', refNames(assetRefIds(id))]; });
     const scols = [{h:'ID', w:12, hidden:true}, {h:'Asset', w:32, list:ref('Assets')}, {h:'What', w:34}, {h:'Repeats every', w:14}, {h:'Unit', w:10, list:ref('Units')},
       {h:'Remind days before', w:19}, {h:'Last done', w:12, date:true}, {h:'Next due', w:12, date:true}, {h:'Status', w:44, ro:true}];
     const srows = schedList().sort((a, b) => cmp(a.sc.next || '9999', b.sc.next || '9999')).map(({aid, sc}) => [sc.id, {v:L.get(aid), ro:true}, sc.name, sc.every ? +sc.every : '',
@@ -2426,6 +2591,7 @@ const Table = (() => {
         if (!touched(h, def?.type === 'date')) return;
         const v = get(h);
         if (!def){ if (str(v)) na++; return; }
+        if (def.type === 'asset') return;
         const nv = def.type === 'date' ? parseDay(v) : str(v);
         if (nv === null){ problems.push(`Assets row ${o.n} (${nm}): ${h} "${str(v)}" isn't a date`); return; }
         const cur = str(state.assets[id]?.fields?.[def.name] || '');
@@ -2528,7 +2694,7 @@ const Table = (() => {
     if (VIEW && el.id !== 'tv-cat' && el.id !== 'tv-sort' && el.id !== 'tv-due') return;
     if (el.id === 'tv-due'){ fDue = el.value; stick.clear(); renderFilters(); queueOverlay(); if (!sel) renderPanel(); render(); return; }
     if (el.id === 'tv-sort'){ sort[tab] = el.value ? {k: el.value, dir: 1} : null; resort = true; render(); return; }
-    if (d.tact === 'addfile'){ const f = el.files?.[0]; if (f) addFile(d.owner, f); return; }
+    if (d.tact === 'addfile'){ const fs = [...(el.files || [])]; el.value = ''; (async () => { for (const f of fs) await addFile(d.owner, f); })(); return; }
     if (d.tact === 'import'){ const f = el.files?.[0]; el.value = ''; if (f) importFile(f); return; }
     if (d.nt){ newTask[d.nt] = el.value; return; }
     if (d.ns){ newSched[d.ns] = el.value; return; }
@@ -2561,7 +2727,7 @@ const Table = (() => {
     if (ae && root.contains(ae) && ae.matches('input,textarea,select')){ ae.blur(); return true; }
     close(); return true;
   }
-  return {show, close, refresh, esc: esc_, isOpen: () => isOpen};
+  return {show, close, refresh, esc: esc_, isOpen: () => isOpen, makeTask};
 })();
 
 /* ================= Date fields =================
@@ -2647,6 +2813,8 @@ panel.addEventListener('click', e => {
     case 'deltype': state.types.splice(+el.dataset.i, 1); if (!state.types.find(t => t.id === fType)) fType = 'all'; save(); renderFilters(); renderPanel(); queueOverlay(); break;
     case 'delperson': state.people.splice(+el.dataset.i, 1); if (!state.people.includes(state.me)) state.me = state.people[0]; save(); renderFilters(); renderPanel(); break;
     case 'syncnow': Cloud.sync(); break;
+    case 'packapply': applyPack(); break;
+    case 'packcancel': pack = null; renderPanel(); break;
     case 'sharecopy': { const u = shareURL(el.dataset.t);
       (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Link copied'), () => { const i = document.getElementById('sh-' + el.dataset.t); i?.focus(); i?.select(); toast('Select the link and copy it'); }); break; }
     case 'sharesend': navigator.share({title:'EB House Twin (view only)', text:'Our house tasks, view only:', url: shareURL(el.dataset.t)}).catch(() => {}); break;
@@ -2672,7 +2840,8 @@ panel.addEventListener('click', e => {
 panel.addEventListener('change', e => {
   if (VIEW) return;
   const el = e.target;
-  if (el.dataset.act === 'addfile'){ const f = el.files?.[0]; if (f) addFile(el.dataset.owner, f); return; }
+  if (el.dataset.act === 'addfile'){ const fs = [...(el.files || [])], o = el.dataset.owner; el.value = ''; (async () => { for (const f of fs) await addFile(o, f); })(); return; }
+  if (el.id === 'pack-file'){ const f = el.files?.[0]; el.value = ''; if (f) readPack(f).then(p => { pack = p; renderPanel(); }, err => toast('Could not read that pack: ' + err.message)); return; }
   if (el.dataset.np && nprefs){
     const k = el.dataset.np;
     nprefs[k] = el.type === 'checkbox' ? el.checked : k === 'ahead' ? +el.value : el.value;
