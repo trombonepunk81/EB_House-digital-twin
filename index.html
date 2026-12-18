@@ -433,6 +433,7 @@ html.shell .filterbar { position: relative; flex-wrap: nowrap; overflow-x: auto;
 html.shell .filterbar::-webkit-scrollbar { display: none; }
 html.shell .filterbar .chips { flex: none; overflow: visible; }
 html.shell .fright { flex-wrap: nowrap; }
+#f-due.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 html.shell .toast { top: calc(env(safe-area-inset-top,0px) + 12px); bottom: auto; }
 html.shell .updbar { bottom: calc(env(safe-area-inset-bottom,0px) + 84px); }
 .navrow { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
@@ -513,8 +514,8 @@ html.shell .tomap { display: inline-block; }
   <aside class="panel" id="panel" aria-live="polite"></aside>
 </div>
 
-<nav class="mbar" id="mbar" aria-label="Switch view">
-  <button type="button" data-m="map" aria-pressed="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg><span>Map</span></button>
+<nav class="mbar" id="mbar" aria-label="Switch between the twin and details">
+  <button type="button" data-m="map" aria-pressed="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 12v6l8 4 8-4v-6"/><path d="M4 12l8 4 8-4"/><path d="M12 16v6"/><path d="M4 12l4-4 4 8"/><path d="M8 8l8-4 4 8"/><path d="M15 20.5v-3.2l2.4-1.2v3.2"/></svg><span>Twin</span></button>
   <button type="button" data-m="details" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg><span id="mbar-l">List</span></button>
 </nav>
 <div class="tableview" id="tableview" role="dialog" aria-label="Table view" hidden>
@@ -555,7 +556,7 @@ const MAX_FILE = 25 * 1024 * 1024;
 /* ================= Helpers ================= */
 const $ = id => document.getElementById(id);
 const today = new Date(); today.setHours(0,0,0,0);
-const iso = d => { const x = new Date(today); x.setDate(x.getDate()+d); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); };
+const iso = d => { const x = new Date(); x.setHours(0,0,0,0); x.setDate(x.getDate()+d); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); };
 const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-3);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = d => d ? new Date(d+'T00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}) : '';
@@ -892,7 +893,17 @@ function roomBy(name){ return Object.values(els).find(e => e.kind==='room' && e.
 
 /* ================= State ================= */
 let state, sel = null, back = [], placing = false, draft = null, listMode = 'tasks', assetTab = 'tasks', armed = null, linkOpen = null, settingsOpen = false;
-let fType = 'all', fWho = 'All', fStatus = 'open';
+let fType = 'all', fWho = 'All', fStatus = 'open', fDue = 'any';
+const DUE_OPTS = [['any','Any due date'], ['overdue','Overdue'], ['today','Due today'], ['week','Due next 7 days'], ['month','Due next 30 days'], ['none','No due date']];
+function dueOk(t){                                   // open overdue tasks count as due now in Today / 7 / 30 days
+  if (fDue === 'any') return true;
+  if (fDue === 'none') return !t.due;
+  if (!t.due) return false;
+  const td = iso(0);
+  if (fDue === 'overdue') return t.status === 'open' && t.due < td;
+  if (t.due > iso(fDue === 'today' ? 0 : fDue === 'week' ? 6 : 29)) return false;
+  return t.due >= td || t.status === 'open';
+}
 const isRoom = id => els[id]?.kind === 'room';
 // Rooms are always assets; model items flagged "asset" (fixtures, appliances, equipment) start as assets
 // unless someone removed them; anything else becomes an asset when someone promotes it.
@@ -921,9 +932,13 @@ function passes(t){
   if (fType !== 'all' && t.typeId !== fType) return false;
   if (fWho !== 'All' && t.assignee !== fWho) return false;
   if (fStatus !== 'all' && t.status !== fStatus) return false;
+  if (!dueOk(t)) return false;
   return true;
 }
-function logTo(t, text){ t.comments.push({id:uid(), by:state.me, at:Date.now(), text, sys:true}); }
+function logTo(t, text){
+  const at = Date.now(); t.comments.push({id:uid(), by:state.me, at, text, sys:true});
+  if (text === 'marked this done') t.doneAt = at; else if (text === 'reopened this') delete t.doneAt;   // completed date, for history and analytics
+}
 
 /* ================= Maintenance schedules =================
    On an asset: A(id).schedules = [{id, name, every, unit, last, next, lead, made}]
@@ -977,7 +992,8 @@ function defaults(s){
   s.catFields = s.catFields || {};
   Object.entries(DEFAULT_CAT_FIELDS).forEach(([k,v]) => { if (!s.catFields[k]) s.catFields[k] = JSON.parse(JSON.stringify(v)); });
   s.assets = s.assets || {}; s.refs = s.refs || {}; s.tasks = s.tasks || [];
-  s.tasks.forEach(t => { t.refs = t.refs || []; t.comments = t.comments || []; });
+  s.tasks.forEach(t => { t.refs = t.refs || []; t.comments = t.comments || [];
+    if (t.status === 'done' && !t.doneAt){ const c = t.comments.filter(c => c.sys && c.text === 'marked this done').pop(); t.doneAt = c ? c.at : (t.created || Date.now()); } });
   return s;
 }
 function seed(){
@@ -1354,7 +1370,7 @@ function listView(){
   const seg = `<div class="seg" role="group" aria-label="List"><button type="button" data-act="mode" data-mode="tasks" aria-pressed="${listMode==='tasks'}">Tasks</button><button type="button" data-act="mode" data-mode="assets" aria-pressed="${listMode==='assets'}">Assets</button></div>`;
   if (listMode === 'tasks'){
     const list = sortTasks(state.tasks.filter(passes));
-    const label = fStatus === 'open' ? 'Open tasks' : fStatus === 'done' ? 'Done tasks' : 'All tasks';
+    const label = (fStatus === 'open' ? 'Open tasks' : fStatus === 'done' ? 'Done tasks' : 'All tasks') + (fDue === 'any' ? '' : ' · ' + DUE_OPTS.find(o => o[0] === fDue)[1].replace(/^Due /, '').toLowerCase());
     const byLevel = model.levels.map((L,li) => ({L, li, items:list.filter(t => t.level === li)})).filter(g => g.items.length);
     return `<div><div class="eyebrow">Whole house</div><h2>${label} <span class="n" style="font-size:1rem;color:var(--muted)">${list.length}</span></h2></div>${seg}
       <button type="button" class="textbtn accent" data-act="table">${VIEW ? 'See everything in the table view' : 'Edit many at once in the table view (with Excel export)'}</button>
@@ -1400,7 +1416,7 @@ function taskView(t){
   const comments = t.comments.map(c => c.sys
     ? `<li class="sys">${esc(c.by)} ${esc(c.text)} · ${when(c.at)}</li>`
     : `<li><div class="cby"><b>${esc(c.by)}</b> · ${when(c.at)}</div><p>${esc(c.text)}</p></li>`).join('');
-  return `<div class="navrow">${backBtn()}<button type="button" class="textbtn accent tomap" data-act="tomap">Show on map</button></div>
+  return `<div class="navrow">${backBtn()}<button type="button" class="textbtn accent tomap" data-act="tomap">Show in twin</button></div>
     <div><div class="eyebrow"><span class="dot" style="--c:${ty.color}"></span>${esc(ty.name)} · ${esc(room)} · ${esc(levelName(t.level))}</div>
       <label class="vh" for="t-title">Task title</label><input class="titleinput" id="t-title" data-tf="title" value="${esc(t.title)}" autocomplete="off">
       ${t.example ? '<p class="hint">This is an example task. Edit or delete it.</p>' : ''}</div>
@@ -1428,7 +1444,7 @@ function assetView(id){
     ? (e.zone ? `<dl class="facts"><dt>Area</dt><dd>${Math.round(e.area).toLocaleString()} sq ft</dd><dt>Source</dt><dd>Site model</dd></dl>`
               : `<dl class="facts"><dt>Area</dt><dd>${Math.round(e.area)} sq ft</dd><dt>Room no.</dt><dd>${esc(e.number)}</dd><dt>ID</dt><dd>${esc(e.id)}</dd></dl>`)
     : `<dl class="facts"><dt>Revit ID</dt><dd>${esc(e.revitId)}</dd><dt>Type</dt><dd>${esc(e.type)}</dd><dt>Revit category</dt><dd>${esc(e.category)}</dd></dl>`;
-  const head = `<div class="navrow">${backBtn()}<button type="button" class="textbtn accent tomap" data-act="tomap">Show on map</button></div><div><div class="eyebrow">${esc(kindLabel)} · ${esc(levelName(e.level))}</div><h2>${esc(nameOf(id))}</h2></div>`;
+  const head = `<div class="navrow">${backBtn()}<button type="button" class="textbtn accent tomap" data-act="tomap">Show in twin</button></div><div><div class="eyebrow">${esc(kindLabel)} · ${esc(levelName(e.level))}</div><h2>${esc(nameOf(id))}</h2></div>`;
   if (!promoted){
     return `${head}${facts}<form class="promote" id="promoteForm">
       <p>This ${esc((e.category||'element').toLowerCase())} comes from the model. Make it an asset to track tasks, details, and references on it.</p>
@@ -1689,8 +1705,8 @@ function settingsView(){
     ${shareSection()}
     ${notifSection()}
     ${shellMQ.matches ? `<section class="sect"><h3>Phone layout</h3>
-      <div class="seg" role="group" aria-label="Phone layout"><button type="button" data-act="layout" data-v="shell" aria-pressed="${layoutPref !== 'classic'}">Map ⇄ Details</button><button type="button" data-act="layout" data-v="classic" aria-pressed="${layoutPref === 'classic'}">Classic scroll</button></div>
-      <p class="hint">Map ⇄ Details: the plan and the details each fill the screen; switch with the bar at the bottom. Tapping a pin shows a small card first. Classic: everything on one page you scroll.</p></section>` : ''}
+      <div class="seg" role="group" aria-label="Phone layout"><button type="button" data-act="layout" data-v="shell" aria-pressed="${layoutPref !== 'classic'}">Twin ⇄ Details</button><button type="button" data-act="layout" data-v="classic" aria-pressed="${layoutPref === 'classic'}">Classic scroll</button></div>
+      <p class="hint">Twin ⇄ Details: the twin and the details each fill the screen; switch with the bar at the bottom. Tapping a pin shows a small card first. Classic: everything on one page you scroll.</p></section>` : ''}
     <section class="sect"><h3>This device</h3>
       <p class="hint">${Cloud.on() ? 'This device keeps a copy so the app works offline. Erasing it signs this device out; your synced data stays in the cloud.' : 'Tasks, references, and asset details are stored in this browser until you sign in.'}</p>
       <button type="button" class="textbtn danger" data-act="cleardata">${armed==='cleardata' ? 'Tap again to erase everything on this device' : 'Erase all data on this device'}</button>
@@ -1716,6 +1732,7 @@ function renderFilters(){
       <button type="button" class="chip" data-ft="all" aria-pressed="${fType==='all'}">All types</button>
       ${state.types.map(t => `<button type="button" class="chip" data-ft="${t.id}" aria-pressed="${fType===t.id}"><span class="dot" style="--c:${t.color}"></span>${esc(t.name)}</button>`).join('')}</div>
     <div class="fright"><label class="vh" for="f-who">Person</label><select id="f-who">${opt('All','Everyone',fWho)}${assigneeList().map(p => opt(p,p,fWho)).join('')}</select>
+      <label class="vh" for="f-due">Due</label><select id="f-due"${fDue !== 'any' ? ' class="on"' : ''}>${DUE_OPTS.map(([v,l]) => opt(v,l,fDue)).join('')}</select>
       <div class="seg" role="group" aria-label="Status">${[['open','Open'],['done','Done'],['all','All']].map(([v,l]) => `<button type="button" data-fs="${v}" aria-pressed="${fStatus===v}">${l}</button>`).join('')}</div></div>`;
   $('me-select').innerHTML = state.people.map(p => opt(p,p,state.me)).join('');
 }
@@ -2046,7 +2063,7 @@ const Table = (() => {
     {k:'notes', h:'Notes', w:60, v:t => -t.comments.filter(c => !c.sys).length}, {k:'open', h:'', w:60}];
   function tasksHtml(){
     const all = ordered('tasks', state.tasks, t => t.id, TCOLS, sortTasks);
-    const list = all.filter(t => (tStatus === 'all' || t.status === tStatus || stick.has(t.id)) && match([t.title, typeOf(t.typeId).name, t.assignee, t.assetId ? nameOf(t.assetId) : '', t.roomId ? nameOf(t.roomId) : '', levelName(t.level)].join(' ')));
+    const list = all.filter(t => (tStatus === 'all' || t.status === tStatus || stick.has(t.id)) && (dueOk(t) || stick.has(t.id)) && match([t.title, typeOf(t.typeId).name, t.assignee, t.assetId ? nameOf(t.assetId) : '', t.roomId ? nameOf(t.roomId) : '', levelName(t.level)].join(' ')));
     visible = list.map(t => t.id);
     const P = picked.tasks, today = iso(0), who = assigneeList().map(p => [p, p]);
     const allOn = list.length && list.every(t => P.has(t.id));
@@ -2218,6 +2235,7 @@ const Table = (() => {
     return `<h2>Table</h2>
       <div class="seg" role="group" aria-label="What to show">${[['tasks','Tasks'], ['assets','Assets'], ['scheds','Schedules']].map(([v, l]) => `<button type="button" data-tact="tab" data-tab="${v}" aria-pressed="${tab === v}">${l} <span class="n">${counts[v]}</span></button>`).join('')}</div>
       <label class="vh" for="tv-q">Search</label><input id="tv-q" class="tvsearch" data-cell="tv|q" type="search" placeholder="Search…" value="${esc(q)}" autocomplete="off">
+      ${tab === 'tasks' ? `<label class="vh" for="tv-due">Due</label><select id="tv-due" class="tvcat" data-cell="tv|due">${DUE_OPTS.map(([v, l]) => opt(v, l, fDue)).join('')}</select>` : ''}
       ${tab === 'tasks' ? `<div class="seg" role="group" aria-label="Status">${[['open','Open'], ['done','Done'], ['all','All']].map(([v, l]) => `<button type="button" data-tact="status" data-v="${v}" aria-pressed="${tStatus === v}">${l}</button>`).join('')}</div>` : ''}
       ${tab === 'assets' ? `<label class="vh" for="tv-cat">Category</label><select id="tv-cat" class="tvcat" data-cell="tv|cat">${opt('all', 'All categories', aCat)}${cats.map(c => opt(c, c, aCat)).join('')}</select>` : ''}
       ${narrow() ? `<label class="vh" for="tv-sort">Sort</label><select id="tv-sort" class="tvcat" data-cell="tv|sort">${opt('', 'Sort: usual order', sort[tab]?.k || '')}${SORTS[tab].map(([k, l]) => opt(k, 'Sort: ' + l, sort[tab]?.k || '')).join('')}</select>` : ''}
@@ -2297,9 +2315,10 @@ const Table = (() => {
     const ref = name => { const i = lists.findIndex(l => l[0] === name), c = XL.col(i); return `Lists!$${c}$2:$${c}$${Math.max(2, lists[i][1].length + 1)}`; };
     const tcols = [{h:'ID', w:12, hidden:true}, {h:'Task', w:44}, {h:'Type', w:16, list:ref('Types')}, {h:'Status', w:10, list:ref('Status')}, {h:'Who', w:14, list:ref('Who')},
       {h:'Due', w:12, date:true}, {h:'Priority', w:10, list:ref('Priority')}, {h:'Asset', w:32, list:ref('Assets')}, {h:'Level', w:14, ro:true}, {h:'Room', w:22, ro:true},
-      {h:'Photos & files', w:30, ro:true}, {h:'Comments', w:11, ro:true}];
+      {h:'Photos & files', w:30, ro:true}, {h:'Comments', w:11, ro:true}, {h:'Completed', w:12, date:true, ro:true}];
     const trows = sortTasks(state.tasks).map(t => [t.id, t.title, typeOf(t.typeId).name, t.status === 'done' ? 'Done' : 'Open', t.assignee, t.due || '', PRI[t.priority] || '',
-      t.assetId ? (L.get(t.assetId) || nameOf(t.assetId)) : '', levelName(t.level), t.roomId ? nameOf(t.roomId) : '', refNames(t.refs), t.comments.filter(c => !c.sys).length || '']);
+      t.assetId ? (L.get(t.assetId) || nameOf(t.assetId)) : '', levelName(t.level), t.roomId ? nameOf(t.roomId) : '', refNames(t.refs), t.comments.filter(c => !c.sys).length || '',
+      t.status === 'done' && t.doneAt ? new Date(t.doneAt - new Date(t.doneAt).getTimezoneOffset() * 60000).toISOString().slice(0, 10) : '']);
     const ftype = new Map();
     ids.forEach(id => (state.catFields[catOf(id)] || []).forEach(f => { if (f.name.toLowerCase() !== 'notes' && (!ftype.has(f.name) || f.type === 'date')) ftype.set(f.name, f.type); }));
     const fnames = [...ftype.keys()];
@@ -2506,7 +2525,8 @@ const Table = (() => {
   });
   root.addEventListener('change', e => {
     const el = e.target, d = el.dataset;
-    if (VIEW && el.id !== 'tv-cat' && el.id !== 'tv-sort') return;
+    if (VIEW && el.id !== 'tv-cat' && el.id !== 'tv-sort' && el.id !== 'tv-due') return;
+    if (el.id === 'tv-due'){ fDue = el.value; stick.clear(); renderFilters(); queueOverlay(); if (!sel) renderPanel(); render(); return; }
     if (el.id === 'tv-sort'){ sort[tab] = el.value ? {k: el.value, dir: 1} : null; resort = true; render(); return; }
     if (d.tact === 'addfile'){ const f = el.files?.[0]; if (f) addFile(d.owner, f); return; }
     if (d.tact === 'import'){ const f = el.files?.[0]; el.value = ''; if (f) importFile(f); return; }
@@ -2578,7 +2598,10 @@ $('filterbar').addEventListener('click', e => {
   if (t){ fType = t.dataset.ft; } else if (s){ fStatus = s.dataset.fs; } else return;
   renderFilters(); queueOverlay(); if (!sel) renderPanel();
 });
-$('filterbar').addEventListener('change', e => { if (e.target.id === 'f-who'){ fWho = e.target.value; queueOverlay(); if (!sel) renderPanel(); } });
+$('filterbar').addEventListener('change', e => {
+  if (e.target.id === 'f-who') fWho = e.target.value; else if (e.target.id === 'f-due') fDue = e.target.value; else return;
+  renderFilters(); queueOverlay(); Table.refresh(); if (!sel) renderPanel();
+});
 
 panel.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'INPUT') return;
@@ -2596,7 +2619,7 @@ panel.addEventListener('click', e => {
       renderPanel(); break; }
     case 'mode': listMode = el.dataset.mode; renderPanel(); break;
     case 'tomap': if (sel?.kind === 'task') openTask(sel.id, {toMap:true}); else if (sel?.kind === 'asset') openAsset(sel.id, {toMap:true}); else setMode('map'); break;
-    case 'layout': layoutPref = el.dataset.v; try { localStorage.setItem('ebTwin.layout', layoutPref); } catch(err){} mobileMode = 'details'; applyShell(); renderPanel(); toast(layoutPref === 'classic' ? 'Classic layout: scroll between the plan and details' : 'Map and Details now switch with the bar at the bottom'); break;
+    case 'layout': layoutPref = el.dataset.v; try { localStorage.setItem('ebTwin.layout', layoutPref); } catch(err){} mobileMode = 'details'; applyShell(); renderPanel(); toast(layoutPref === 'classic' ? 'Classic layout: scroll between the twin and details' : 'Twin and Details now switch with the bar at the bottom'); break;
     case 'table': Table.show(); break;
     case 'atab': assetTab = el.dataset.tab; armed = null; renderPanel(); break;
     case 'opentask': if (lt) openTask(lt.id); break;
@@ -2642,7 +2665,7 @@ panel.addEventListener('click', e => {
     case 'digestnow': pushBusy = true; renderPanel(); Cloud.fn('preview').then(r => toast(r.error || (r.mail?.ok ? 'Digest sent: ' + r.summary : r.summary === 'nothing due' ? 'Nothing due this week, so no digest today' : 'Email failed: ' + (r.mail?.error || 'unknown'))), err => toast(err.message))
       .finally(() => { pushBusy = false; renderPanel(); }); break;
     case 'signout': Cloud.signOut().then(() => { renderPanel(); toast('Signed out on this device'); }); break;
-    case 'cleardata': if (armed === 'cleardata'){ (async () => { await Cloud.forget(); await dbClear('files'); urlCache.forEach(u => URL.revokeObjectURL(u)); urlCache.clear(); state = seed(); await dbPut('kv','state',state); fType='all'; fWho='All'; fStatus='open'; goHome(); renderAll(); toast('Erased. Starting fresh.'); })(); } else { armed = 'cleardata'; renderPanel(); } break;
+    case 'cleardata': if (armed === 'cleardata'){ (async () => { await Cloud.forget(); await dbClear('files'); urlCache.forEach(u => URL.revokeObjectURL(u)); urlCache.clear(); state = seed(); await dbPut('kv','state',state); fType='all'; fWho='All'; fStatus='open'; fDue='any'; goHome(); renderAll(); toast('Erased. Starting fresh.'); })(); } else { armed = 'cleardata'; renderPanel(); } break;
   }
 });
 
