@@ -265,12 +265,52 @@ async function shared(action: string, q: URLSearchParams): Promise<[unknown, num
   return [{ url: SB + '/storage/v1' + (s.signedURL || s.signedUrl) }];
 }
 
+// Nameplate scan: a signed-in member sends one photo of an equipment label plus the asset's field names;
+// Claude reads it and returns values for those fields. Needs the ANTHROPIC_API_KEY Edge Function secret.
+const SCAN_MODEL = 'claude-sonnet-5-5';
+async function scan(req: Request): Promise<[unknown, number?]> {
+  const key = env('ANTHROPIC_API_KEY');
+  if (!key) return [{ error: 'Scanning is not set up yet: add the ANTHROPIC_API_KEY secret in Supabase (Edge Functions > Secrets).' }, 503];
+  const b = await req.json().catch(() => null) as any;
+  const img = String(b?.image || '');
+  if (!img || img.length > 8_000_000) return [{ error: 'Send one photo (JPEG or PNG, under about 6 MB).' }, 400];
+  const fields = (Array.isArray(b.fields) ? b.fields : []).filter((f: any) => f && typeof f.name === 'string' && f.name.length < 60).slice(0, 40);
+  if (!fields.length) return [{ error: 'No fields to fill.' }, 400];
+  const props: Record<string, unknown> = {};
+  fields.forEach((f: any) => props[f.name] = { type: 'string', description:
+    f.type === 'date' ? 'Date as YYYY-MM-DD. If only the year and month are known, use day 01. Empty string if unknown.'
+    : f.type === 'long' ? 'Multi-line text: every other rating, code and marking on the label, one item per line, with units.'
+    : 'The value with units, as printed. Empty string if it is not on the label and cannot be decoded with confidence.' });
+  const tool = { name: 'record_nameplate', description: 'Record what the nameplate says.', input_schema: { type: 'object', required: ['readable', 'fields', 'uncertain', 'notes'], properties: {
+    readable: { type: 'boolean', description: 'False if the photo is not an equipment label or is too blurry to read.' },
+    fields: { type: 'object', properties: props, additionalProperties: false },
+    uncertain: { type: 'array', items: { type: 'string' }, description: 'Names of fields whose value was decoded or inferred rather than printed, or is partly unreadable. These get double-checked.' },
+    notes: { type: 'string', description: 'One or two plain sentences: what the equipment is, and how any date or capacity was decoded.' } } } };
+  const system = `You read equipment nameplates and rating labels from photos for a homeowner's maintenance app.
+Fill the given fields only with what the label shows, or with what can be decoded with high confidence from well-known manufacturer conventions (for example Goodman, Amana and Daikin serials start with YYMM; a model's capacity code such as 030 means 30,000 BTU/h, which is 2.5 tons). Put every decoded, inferred or partly unreadable value in "uncertain". Never invent a value: leave the field empty instead. The photo may be rotated, mirrored or at an angle. Keep units as printed. Put everything else printed on the label (electrical ratings, pressures, certifications, part numbers) in the long-text field, one item per line.`;
+  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST',
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({ model: SCAN_MODEL, max_tokens: 2000, system, tools: [tool], tool_choice: { type: 'tool', name: 'record_nameplate' },
+      messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: b.mime === 'image/png' ? 'image/png' : 'image/jpeg', data: img } },
+        { type: 'text', text: `Asset: ${String(b.asset || '').slice(0, 120)} (category: ${String(b.category || '').slice(0, 60)}). Read this nameplate.` }] }] }) });
+  const j = await r.json().catch(() => ({})) as any;
+  if (!r.ok) return [{ error: 'Claude API ' + r.status + ': ' + (j?.error?.message || 'request failed') }, 502];
+  const out = (j.content || []).find((c: any) => c.type === 'tool_use')?.input;
+  if (!out) return [{ error: 'Claude did not return a result. Try again.' }, 502];
+  return [{ ...out, model: SCAN_MODEL, usage: j.usage }];
+}
+
 async function handler(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const action = new URL(req.url).searchParams.get('action') || '';
   try {
     if (action === 'vapid') return json({ publicKey: (await vapidKeys()).publicKey });
     if (action === 'share' || action === 'sharefile') return json(...await shared(action, new URL(req.url).searchParams));
+    if (action === 'scan') {
+      if (!await caller(req)) return json({ error: 'Sign in as a household member first.' }, 401);
+      return json(...await scan(req));
+    }
     if (action === 'test' || action === 'preview') {
       const email = await caller(req); if (!email) return json({ error: 'Sign in as a household member first.' }, 401);
       if (action === 'test') return json(await pushAll({ title: 'Test', body: 'Notifications are working on this device.', url: APP, tag: 'test' }, email));

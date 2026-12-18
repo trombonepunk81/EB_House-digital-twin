@@ -378,6 +378,17 @@ table.grid { border-collapse: separate; border-spacing: 0; font-size: .86rem; mi
 textarea.mono { font: 400 13px/1.45 var(--mono); }
 .assetlink { display: flex; gap: 10px; align-items: center; }
 .assetlink select { flex: 1; min-width: 0; }
+.scanres { border: 1.5px solid var(--accent); border-radius: 12px; padding: 12px; }
+.scanres h3 { margin-top: 0; }
+.scanres p { margin: 0 0 8px; font-size: .9rem; }
+.scanlist { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 10px; }
+.scanlist li { display: grid; gap: 4px; }
+.scanlist li.unc input[type="text"], .scanlist li.unc input[type="date"], .scanlist li.unc textarea { border-color: var(--med); }
+.scanpick { display: flex; align-items: center; gap: 6px; font-size: .88rem; }
+.scanpick input { width: 18px; height: 18px; accent-color: var(--accent); }
+.scanlist .tag { font-size: .7rem; font-weight: 600; color: var(--med); border: 1px solid var(--med); border-radius: 999px; padding: 1px 7px; }
+.scanbusy { font-size: .88rem; color: var(--accent); font-weight: 600; }
+.chipbtn.accent { border-color: var(--accent); color: var(--accent); }
 .packprev { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
 .packprev ul { margin: 0; padding-left: 18px; font-size: .88rem; }
 .peek.hasimg { grid-template-columns: 64px minmax(0,1fr) auto; }
@@ -1520,6 +1531,7 @@ function assetView(id){
           <label class="f full">Category<select id="a-cat" data-acat="1">${Object.keys(state.catFields).filter(c => c !== 'Room').map(c => opt(c, c, cat)).join('')}</select></label>` : ''}
         ${general.map(([f, i]) => fieldInput(id, f, i, vals)).join('')}
       </div>
+      ${scanPanel(id)}
       ${FGROUPS.map(groupHtml).join('')}
       ${!VIEW || val({name:'Notes'}) ? `<div class="grid2"><label class="f full">Notes<textarea id="af-notes" data-af="Notes" rows="${Math.min(10, Math.max(3, (vals.Notes || '').split('\n').length + 1))}">${esc(vals.Notes||'')}</textarea></label></div>` : ''}
       ${schedSection(id)}
@@ -1551,7 +1563,70 @@ function photoStrip(id, slot){
   const sid = owner.replace(/[^a-z0-9]/gi, '');
   return `<div class="pstrip">${list.length ? `<div class="photos">${list.map(r => `<div class="ph"><button type="button" class="thumb" data-act="viewref" data-ref="${r.id}" aria-label="View ${esc(r.name)}"><img data-src-ref="${r.id}" alt=""></button>${del(r)}</div>`).join('')}</div>`
       : VIEW ? '' : `<p class="empty">${slot === 'photo' ? 'Photos of the asset itself: how it looks, where it sits.' : 'A photo of the nameplate sticker, so the original is always here to check.'}</p>`}
-    ${VIEW ? '' : `<label class="chipbtn">+ ${slot === 'photo' ? 'Photos' : 'Nameplate photo'}<input class="vh" type="file" accept="image/*" multiple data-act="addfile" data-owner="${owner}" id="pp-${sid}"></label>`}</div>`;
+    ${VIEW ? '' : `<div class="refadd"><label class="chipbtn">+ ${slot === 'photo' ? 'Photos' : 'Nameplate photo'}<input class="vh" type="file" accept="image/*" multiple data-act="addfile" data-owner="${owner}" id="pp-${sid}"></label>
+      ${slot === 'plate' ? scanButtons(id, list) : ''}</div>`}</div>`;
+}
+
+/* ---------- Nameplate scan: Claude reads a label photo (via the daily-digest function) and proposes field values ---------- */
+let scanRes = null, scanBusy = null;
+function scanButtons(id, list){
+  if (!Cloud.on()) return '<span class="hint">Sign in to scan nameplates.</span>';
+  if (scanBusy === id) return '<span class="scanbusy">Reading the nameplate…</span>';
+  return `<label class="chipbtn accent">Scan nameplate<input class="vh" type="file" accept="image/*" data-act="scanfile" data-asset="${esc(id)}" id="sc-${esc(id).replace(/[^a-z0-9]/gi, '')}"></label>
+    ${list.length ? `<button type="button" class="textbtn accent" data-act="scanplate" data-asset="${esc(id)}">Read the saved photo</button>` : ''}`;
+}
+const blobToB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); });
+async function scanNameplate(id, blob, isNew){
+  const cat = catOf(id), defs = (state.catFields[cat] || []).filter(f => f.type !== 'asset' && f.name !== 'Circuit #' && (FGROUPS.slice(0, 2).includes(f.g) || f.name === 'Service contact' || f.name === 'Filter size'));
+  scanBusy = id; scanRes = null; renderPanel();
+  try {
+    const small = await shrinkToBlob(blob, 2000);
+    const r = await Cloud.api('/functions/v1/daily-digest?action=scan', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({image: await blobToB64(small), mime: 'image/jpeg', asset: nameOf(id), category: cat, fields: defs.map(f => ({name: f.name, type: f.type}))})});
+    const j = await r.json();
+    if (!j.readable) toast("Couldn't read a nameplate in that photo. Try a closer, sharper shot.");
+    const cur = A(id).fields, rows = Object.entries(j.fields || {}).map(([k, v]) => [k, String(v || '').trim()]).filter(([k, v]) => v && v !== String(cur[k] || '').trim());
+    scanRes = {id, rows, uncertain: new Set(j.uncertain || []), notes: j.notes || '', photo: isNew ? small : null, readable: j.readable};
+  } catch(e){ toast('Scan failed: ' + e.message); }
+  scanBusy = null; if (sel?.kind === 'asset' && sel.id === id){ assetTab = 'details'; renderPanel(); }
+}
+function scanPanel(id){
+  if (!scanRes || scanRes.id !== id) return '';
+  const cur = A(id).fields, defs = state.catFields[catOf(id)] || [], type = k => defs.find(f => f.name === k)?.type;
+  const row = ([k, v], i) => {
+    const old = String(cur[k] || '').trim(), unc = scanRes.uncertain.has(k);
+    const input = type(k) === 'long' ? `<textarea class="mono" rows="${Math.min(12, v.split('\n').length + 1)}" data-scanval="${i}">${esc(v)}</textarea>`
+      : `<input type="${type(k) === 'date' ? 'date' : 'text'}" data-scanval="${i}" value="${esc(v)}" autocomplete="off">`;
+    return `<li class="${unc ? 'unc' : ''}"><label class="scanpick"><input type="checkbox" data-scanpick="${i}"${old ? '' : ' checked'}> <b>${esc(k)}</b>${unc ? ' <span class="tag">double-check</span>' : ''}</label>
+      ${input}${old ? `<span class="hint">Now: ${esc(old.length > 80 ? old.slice(0, 80) + '…' : old)}</span>` : ''}</li>`;
+  };
+  return `<section class="sect scanres"><h3>Nameplate scan</h3>
+    ${scanRes.notes ? `<p>${esc(scanRes.notes)}</p>` : ''}
+    ${scanRes.rows.length ? `<ul class="scanlist">${scanRes.rows.map(row).join('')}</ul>` : '<p class="empty">Nothing new: the scan matches what is already saved.</p>'}
+    <p class="hint">Ticked values are saved; values they replace are kept in Notes. Edit anything first if it is not quite right.${scanRes.photo ? ' The photo is added to the nameplate photos.' : ''}</p>
+    <div class="tvbtns">${scanRes.rows.length || scanRes.photo ? `<button type="button" class="primary" data-act="scanapply">Save</button>` : ''}<button type="button" class="ghost" data-act="scancancel">Discard</button></div></section>`;
+}
+async function applyScan(){
+  const r = scanRes; if (!r) return;
+  const a = A(r.id), moved = []; let n = 0;
+  r.rows.forEach(([k], i) => {
+    if (!panel.querySelector(`[data-scanpick="${i}"]`)?.checked) return;
+    const v = String(panel.querySelector(`[data-scanval="${i}"]`)?.value ?? '').trim(); if (!v) return;
+    const old = String(a.fields[k] || '').trim(); if (old === v) return;
+    if (old) moved.push('Earlier ' + k + ': ' + old);
+    a.fields[k] = v; n++;
+  });
+  const add = moved.filter(t => !String(a.fields.Notes || '').includes(t));
+  if (add.length) a.fields.Notes = [String(a.fields.Notes || '').trim(), ...add].filter(Boolean).join('\n\n');
+  if (r.photo){
+    const id = uid();
+    if (await dbPut('files', id, r.photo)){
+      state.refs[id] = {id, kind:'photo', name:'Nameplate scan ' + new Date().toISOString().slice(0, 10) + '.jpg', mime: r.photo.type, size: r.photo.size, added: Date.now(), by: state.me};
+      ownerRefs('plate:' + r.id).push(id);
+    }
+  }
+  scanRes = null; save(); renderPanel(); Table.refresh(true);
+  toast(n ? 'Saved ' + n + ' value' + (n === 1 ? '' : 's') + ' from the nameplate' : 'Nameplate photo saved');
 }
 
 function schedSection(id){
@@ -2814,6 +2889,11 @@ panel.addEventListener('click', e => {
     case 'delperson': state.people.splice(+el.dataset.i, 1); if (!state.people.includes(state.me)) state.me = state.people[0]; save(); renderFilters(); renderPanel(); break;
     case 'syncnow': Cloud.sync(); break;
     case 'packapply': applyPack(); break;
+    case 'scanapply': applyScan(); break;
+    case 'scancancel': scanRes = null; renderPanel(); break;
+    case 'scanplate': { const id = el.dataset.asset, list = A(id).nameplate || [], rid = list[list.length - 1];
+      (async () => { let b = await dbGet('files', rid); if (!b){ const u = await refURL(rid); if (u) b = await (await fetch(u)).blob(); }
+        if (b) scanNameplate(id, b, false); else toast('That photo is not on this device yet.'); })(); break; }
     case 'packcancel': pack = null; renderPanel(); break;
     case 'sharecopy': { const u = shareURL(el.dataset.t);
       (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Link copied'), () => { const i = document.getElementById('sh-' + el.dataset.t); i?.focus(); i?.select(); toast('Select the link and copy it'); }); break; }
@@ -2841,6 +2921,8 @@ panel.addEventListener('change', e => {
   if (VIEW) return;
   const el = e.target;
   if (el.dataset.act === 'addfile'){ const fs = [...(el.files || [])], o = el.dataset.owner; el.value = ''; (async () => { for (const f of fs) await addFile(o, f); })(); return; }
+  if (el.dataset.act === 'scanfile'){ const f = el.files?.[0], id = el.dataset.asset; el.value = ''; if (f) scanNameplate(id, f, true); return; }
+  if (el.dataset.scanpick !== undefined || el.dataset.scanval !== undefined) return;
   if (el.id === 'pack-file'){ const f = el.files?.[0]; el.value = ''; if (f) readPack(f).then(p => { pack = p; renderPanel(); }, err => toast('Could not read that pack: ' + err.message)); return; }
   if (el.dataset.np && nprefs){
     const k = el.dataset.np;
