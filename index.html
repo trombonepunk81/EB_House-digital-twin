@@ -390,6 +390,13 @@ textarea.mono { font: 400 13px/1.45 var(--mono); }
 .scanlist .tag { font-size: .7rem; font-weight: 600; color: var(--med); border: 1px solid var(--med); border-radius: 999px; padding: 1px 7px; }
 .scanbusy { font-size: .88rem; color: var(--accent); font-weight: 600; }
 .chipbtn.accent { border-color: var(--accent); color: var(--accent); }
+.readq { display: flex; gap: 10px; align-items: center; justify-content: space-between; border: 1.5px dashed var(--accent); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.readq div { display: grid; gap: 2px; min-width: 0; }
+.inbox { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.inbox li { display: flex; gap: 10px; align-items: center; justify-content: space-between; border: 1.5px solid var(--accent); border-radius: 10px; padding: 10px 12px; }
+.inbox li div { display: grid; gap: 2px; min-width: 0; }
+.iconbtn.dot { position: relative; }
+.iconbtn.dot::after { content: ''; position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); }
 .packprev { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
 .packprev ul { margin: 0; padding-left: 18px; font-size: .88rem; }
 .peek.hasimg { grid-template-columns: 64px minmax(0,1fr) auto; }
@@ -1570,6 +1577,7 @@ function photoStrip(id, slot){
 }
 
 /* ---------- Nameplate scan: Claude reads a label photo (via the daily-digest function) and proposes field values ---------- */
+const SCAN_ENABLED = false;          // in-app nameplate scan needs an ANTHROPIC_API_KEY secret; off until there is one
 let scanRes = null, scanBusy = null, scanErr = null;
 const URL0FN = 'https://eyiltflydxskkclwdzix.supabase.co/functions/v1/daily-digest';
 const openGroups = new Set();
@@ -1578,6 +1586,12 @@ panel.addEventListener('toggle', e => {
   const k = sel.id + '|' + d.dataset.group; d.open ? openGroups.add(k) : openGroups.delete(k);
 }, true);
 function scanButtons(id, list){
+  if (!SCAN_ENABLED){                           // no API key: photos are queued and sent to Claude in a file (Settings > Update packs)
+    const waiting = list.filter(r => r.readReq && !r.readSent).length;
+    return `<label class="chipbtn accent">Scan nameplate<input class="vh" type="file" accept="image/*" data-act="queuefile" data-asset="${esc(id)}" id="sq-${esc(id).replace(/[^a-z0-9]/gi, '')}"></label>
+      ${list.length && !waiting ? `<button type="button" class="textbtn accent" data-act="queueplate" data-asset="${esc(id)}">Have Claude read the saved photo</button>` : ''}
+      ${waiting ? `<span class="hint">${waiting === 1 ? 'Photo waiting' : waiting + ' photos waiting'} to be read · <button type="button" class="textbtn accent" data-act="gopacks">Make file for Claude</button></span>` : ''}`;
+  }
   if (!Cloud.on()) return '<span class="hint">Sign in to scan nameplates.</span>';
   if (scanBusy === id) return '<span class="scanbusy">Reading the nameplate…</span>';
   return `<label class="chipbtn accent">Scan nameplate<input class="vh" type="file" accept="image/*" data-act="scanfile" data-asset="${esc(id)}" id="sc-${esc(id).replace(/[^a-z0-9]/gi, '')}"></label>
@@ -1737,7 +1751,74 @@ let signinEmail = '', codeSent = false;
    A .zip with manifest.json {pack:'eb-twin-update', version:1, title, assets:[{id, name?, category?, fields:{}, notesAppend?,
    photos:[file], nameplate:[file], refs:[{file|url, name}], schedules:[{name, every, unit, lead, last, next}]}], tasks:[{title, assetId, typeId, priority, due}]}.
    Importing never deletes anything: a field it changes keeps its old value in Notes, and photos, schedules and tasks already there are skipped. */
-let pack = null, packBusy = false;
+let pack = null, packBusy = false, inbox = null, inboxLoading = false, inboxNoted = false;
+/* Nameplate photos waiting for Claude to read: ref.readReq set, ref.readSent not yet */
+const readQueue = () => Object.values(state.refs).filter(r => r.readReq && !r.readSent && r.kind === 'photo')
+  .map(r => ({r, aid: Object.keys(state.assets).find(a => (state.assets[a].nameplate || []).includes(r.id))})).filter(x => x.aid && els[x.aid]);
+async function queuePhoto(aid, file){
+  const list = ownerRefs('plate:' + aid), before = list.length;
+  await addFile('plate:' + aid, file);
+  if (list.length > before){ const r = state.refs[list[list.length - 1]]; r.readReq = Date.now(); save(); renderPanel();
+    toast('Saved. It goes in the next file for Claude (Settings → Update packs).'); }
+}
+async function makeReadFile(){
+  const q = readQueue(); if (!q.length) return;
+  packBusy = true; renderPanel();
+  try {
+    const files = [], assets = {};
+    for (const {r, aid} of q){
+      let b = await dbGet('files', r.id); if (!b){ const u = await refURL(r.id); if (u) b = await (await fetch(u)).blob(); }
+      if (!b) continue;
+      const name = 'photos/' + r.id + '.jpg'; files.push({name, data: new Uint8Array(await b.arrayBuffer())});
+      const a = assets[aid] || (assets[aid] = {id: aid, name: nameOf(aid), category: catOf(aid), level: levelName(els[aid].level),
+        fields: (state.catFields[catOf(aid)] || []).filter(f => f.type !== 'asset').map(f => ({name: f.name, type: f.type, group: f.g || '', value: state.assets[aid]?.fields?.[f.name] || ''})), photos: []});
+      a.photos.push({file: name, ref: r.id, taken: new Date(r.added || Date.now()).toISOString()});
+    }
+    if (!files.length) throw new Error('none of the photos are on this device yet');
+    const manifest = {request: 'eb-twin-nameplates', version: 1, created: new Date().toISOString(), from: Cloud.email?.() || state.me,
+      note: 'Nameplate photos for Claude to read. Send this file to Claude in the EB House Twin chat; an update pack comes back to Settings > Update packs.',
+      assets: Object.values(assets)};
+    const blob = new Blob([XL.zip([{name: 'manifest.json', text: JSON.stringify(manifest, null, 1)}, ...files])], {type: 'application/zip'});
+    const fname = 'Nameplates for Claude ' + iso(0) + '.zip', file = new File([blob], fname, {type: 'application/zip'});
+    if (navigator.canShare?.({files: [file]}) && matchMedia('(pointer: coarse)').matches){
+      await navigator.share({files: [file], title: fname}).catch(e => { if (e.name !== 'AbortError') throw e; throw new Error('cancelled'); });
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    }
+    q.forEach(({r}) => { r.readSent = Date.now(); }); save();
+    toast('File ready: send it to Claude in your EB House Twin chat');
+  } catch(e){ if (e.message !== 'cancelled') toast('Could not make the file: ' + e.message); }
+  packBusy = false; renderPanel();
+}
+async function loadInbox(){                      // packs Claude has prepared: encrypted file in the repo, key in public.update_packs
+  if (!Cloud.on() || VIEW || inboxLoading) return; inboxLoading = true;
+  try { inbox = await (await Cloud.api('/rest/v1/update_packs?select=id,title,url,key,size_kb,summary,created_at&imported_at=is.null&order=created_at.desc')).json(); }
+  catch(e){ inbox = []; }
+  inboxLoading = false;
+  $('settings-btn').classList.toggle('dot', !!inbox.length);
+  if (inbox.length && !inboxNoted){ inboxNoted = true; toast(inbox.length === 1 ? 'An update pack is waiting in Settings' : inbox.length + ' update packs are waiting in Settings'); }
+  if (sel?.kind === 'settings' && !document.activeElement?.closest('#pack-sect')) renderPanel();
+}
+async function openInboxPack(id){
+  const it = (inbox || []).find(x => x.id === id); if (!it || packBusy) return;
+  packBusy = true; renderPanel();
+  try {
+    const res = await fetch(new URL(it.url, location.href), {cache: 'no-store'});
+    if (!res.ok) throw new Error(res.status === 404 ? "it isn't published yet. Try again in a minute." : 'download failed (' + res.status + ')');
+    const buf = new Uint8Array(await res.arrayBuffer());
+    const key = await crypto.subtle.importKey('raw', b64uBytes(it.key), 'AES-GCM', false, ['decrypt']);
+    const plain = await crypto.subtle.decrypt({name: 'AES-GCM', iv: buf.slice(0, 12)}, key, buf.slice(12)).catch(() => { throw new Error("it couldn't be unlocked (wrong key or damaged file)"); });
+    pack = await readPack({name: it.title, arrayBuffer: async () => plain}); pack.inboxId = id;
+  } catch(e){ toast('Could not open that pack: ' + e.message); }
+  packBusy = false; renderPanel();
+}
+async function markImported(id){
+  try { await Cloud.api('/rest/v1/update_packs?id=eq.' + encodeURIComponent(id), {method:'PATCH', headers:{'Content-Type':'application/json', Prefer:'return=minimal'},
+    body: JSON.stringify({imported_at: new Date().toISOString(), imported_by: Cloud.email?.() || null})}); } catch(e){}
+  inbox = (inbox || []).filter(x => x.id !== id); $('settings-btn').classList.toggle('dot', !!inbox.length);
+  if (sel?.kind === 'settings') renderPanel();
+}
 async function readPack(file){
   const z = await XL.unzip(await file.arrayBuffer());
   let m; try { m = JSON.parse(await z.text('manifest.json') || 'null'); } catch(e){ m = null; }
@@ -1765,7 +1846,7 @@ async function readPack(file){
 }
 async function applyPack(){
   if (!pack || packBusy) return;
-  const {m, z} = pack; packBusy = true; renderPanel(); let n = 0;
+  const {m, z, inboxId} = pack; packBusy = true; renderPanel(); let n = 0;
   try {
     for (const x of m.assets || []){
       if (!els[x.id]) continue;
@@ -1806,14 +1887,23 @@ async function applyPack(){
     }
   } catch(e){ toast('Import stopped: ' + e.message); }
   packBusy = false; pack = null; save(); runSchedules(); renderAll(); queueOverlay();
+  if (inboxId) markImported(inboxId);
   toast(n ? 'Imported ' + n + ' change' + (n === 1 ? '' : 's') + '. Photos upload as it syncs.' : 'Nothing new to import');
 }
 function packSection(){
-  return `<section class="sect" id="pack-sect"><h3>Import an update pack</h3>
-    <p class="hint">An update pack (.zip) holds asset details and photos prepared for you, for example read from nameplate photos. You see what it changes before anything is saved, and old values are kept in Notes.</p>
+  if (inbox === null && Cloud.on()) setTimeout(loadInbox, 0);
+  const waiting = !pack && inbox?.length ? `<ul class="inbox">${inbox.map(p => `<li><div><strong>${esc(p.title)}</strong>
+      <span class="hint">Ready ${esc(new Date(p.created_at).toLocaleDateString(undefined, {month:'short', day:'numeric'}))}${p.size_kb ? ' · ' + (p.size_kb > 1024 ? (p.size_kb / 1024).toFixed(1) + ' MB' : p.size_kb + ' KB') : ''}${p.summary ? ' · ' + esc(p.summary) : ''}</span></div>
+      <button type="button" class="primary sm" data-act="inboxopen" data-id="${esc(p.id)}"${packBusy ? ' disabled' : ''}>${packBusy ? 'Opening…' : 'Review'}</button></li>`).join('')}</ul>` : '';
+  return `<section class="sect" id="pack-sect"><h3>Update packs${inbox?.length ? ` <span class="n">${inbox.length} waiting</span>` : ''}</h3>
+    <p class="hint">Asset details and photos prepared for you (for example read from nameplate photos) arrive here. You see what a pack changes before anything is saved, and old values are kept in Notes.</p>
+    ${waiting}
+    ${(() => { const q = readQueue(); if (!q.length) return ''; const na = new Set(q.map(x => x.aid)).size;
+      return `<div class="readq"><div><strong>${q.length} nameplate photo${q.length === 1 ? '' : 's'} to read</strong><span class="hint">${na === 1 ? nameOf(q[0].aid) : na + ' assets'} · make a file, then send it to Claude in chat</span></div>
+        <button type="button" class="primary sm" data-act="makeread"${packBusy ? ' disabled' : ''}>${packBusy ? 'Working…' : 'Make file for Claude'}</button></div>`; })()}
     ${pack ? `<div class="packprev"><strong>${esc(pack.m.title || pack.file)}</strong><ul>${pack.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
         <div class="tvbtns"><button type="button" class="primary" data-act="packapply"${packBusy ? ' disabled' : ''}>${packBusy ? 'Importing…' : 'Import it'}</button><button type="button" class="ghost" data-act="packcancel"${packBusy ? ' disabled' : ''}>Cancel</button></div></div>`
-      : `<label class="chipbtn">Choose update pack…<input class="vh" type="file" accept=".zip,application/zip" id="pack-file"></label>`}</section>`;
+      : `<label class="chipbtn">Choose a pack file…<input class="vh" type="file" accept=".zip,application/zip" id="pack-file"></label>`}</section>`;
 }
 
 /* ---------- View-only share links (Settings) ---------- */
@@ -2061,7 +2151,7 @@ const XL = (() => {
   function zip(files){                                  // stored (uncompressed) zip
     const parts = [], central = []; let off = 0;
     for (const f of files){
-      const name = te.encode(f.name), data = te.encode(f.text), crc = crc32(data), n = data.length;
+      const name = te.encode(f.name), data = f.data || te.encode(f.text), crc = crc32(data), n = data.length;
       const h = new DataView(new ArrayBuffer(30));
       h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(12, 33, true);
       h.setUint32(14, crc, true); h.setUint32(18, n, true); h.setUint32(22, n, true); h.setUint16(26, name.length, true);
@@ -2164,7 +2254,7 @@ const XL = (() => {
     }
     return out;
   }
-  return {write, read, col, unzip};
+  return {write, read, col, unzip, zip};
 })();
 
 /* ================= Table view: spreadsheet-style editing, photos, Excel round trip ================= */
@@ -2927,6 +3017,11 @@ panel.addEventListener('click', e => {
     case 'delperson': state.people.splice(+el.dataset.i, 1); if (!state.people.includes(state.me)) state.me = state.people[0]; save(); renderFilters(); renderPanel(); break;
     case 'syncnow': Cloud.sync(); break;
     case 'packapply': applyPack(); break;
+    case 'inboxopen': openInboxPack(el.dataset.id); break;
+    case 'makeread': makeReadFile(); break;
+    case 'gopacks': shares = null; go({kind:'settings'}); setMode('details'); setTimeout(() => $('pack-sect')?.scrollIntoView({block:'start'}), 50); break;
+    case 'queueplate': { const list = A(el.dataset.asset).nameplate || [], r = state.refs[list[list.length - 1]];
+      if (r){ r.readReq = Date.now(); delete r.readSent; save(); renderPanel(); toast('Queued for Claude (Settings → Update packs)'); } break; }
     case 'scanapply': applyScan(); break;
     case 'scancancel': scanRes = null; renderPanel(); break;
     case 'scanerrclose': scanErr = null; renderPanel(); break;
@@ -2960,6 +3055,7 @@ panel.addEventListener('change', e => {
   if (VIEW) return;
   const el = e.target;
   if (el.dataset.act === 'addfile'){ const fs = [...(el.files || [])], o = el.dataset.owner; el.value = ''; (async () => { for (const f of fs) await addFile(o, f); })(); return; }
+  if (el.dataset.act === 'queuefile'){ const f = el.files?.[0], id = el.dataset.asset; el.value = ''; if (f) queuePhoto(id, f); return; }
   if (el.dataset.act === 'scanfile'){ const f = el.files?.[0], id = el.dataset.asset; el.value = ''; if (f) scanNameplate(id, f, true); return; }
   if (el.dataset.scanpick !== undefined || el.dataset.scanval !== undefined) return;
   if (el.id === 'pack-file'){ const f = el.files?.[0]; el.value = ''; if (f) readPack(f).then(p => { pack = p; renderPanel(); }, err => toast('Could not read that pack: ' + err.message)); return; }
@@ -3495,6 +3591,7 @@ async function bootView(){
   runSchedules();
   renderAll();
   Cloud.init();
+  setTimeout(loadInbox, 4000);
   refreshPushState();
   setInterval(() => { if (runSchedules()){ renderSub(); renderBase(); queueOverlay(); renderPanel(); } }, 3600000);
   $('syncchip').addEventListener('click', () => { if (sel?.kind !== 'settings') go({kind:'settings'}); refreshPushState(); loadPrefs(); scrollToPanel(); requestAnimationFrame(() => $('sync-sect')?.scrollIntoView({block:'nearest', behavior:'smooth'})); });
