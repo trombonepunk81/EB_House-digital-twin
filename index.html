@@ -596,7 +596,7 @@ const DEFAULT_CAT_FIELDS = {
   'Furniture': [F('Purchased','date'), F('Cost'), F('Store')],
   'Door / window': [F('Manufacturer'), F('Model'), F('Size'), F('Install date','date')],
   'Structure': [F('Material'), F('Install date','date'), F('Installer')],
-  'Vehicle': [F('Year / make / model'), F('Mileage'), F('Last oil change (mi)'), F('Next oil change (mi)'), F('Oil type / qty / socket'), F('Oil filter'), F('Air filter'), F('VIN'), F('Plate')],
+  'Vehicle': [F('Year / make / model'), F('Mileage'), F('Last oil change (mi)'), F('Next oil change (mi)'), F('Oil change every (mi)'), F('Last oil filter (mi)'), F('Next oil filter (mi)'), F('Last air filter (mi)'), F('Next air filter (mi)'), F('Oil type / qty / socket'), F('Oil filter'), F('Air filter'), F('VIN'), F('Plate')],
   'Landscape': [F('Species / type'), F('Planted','date')], 'Other': BASE };
 const MAX_FILE = 25 * 1024 * 1024;
 
@@ -1004,7 +1004,9 @@ const fmtDay = d => d ? new Date(d + 'T12:00').toLocaleDateString(undefined, {mo
 function remindOn(sc){ return sc.next ? addInterval(sc.next, -(+sc.lead || 0), 'days') : ''; }
 function runSchedules(){
   if (!state) return 0;
-  const today = iso(0); let made = 0;
+  const today = iso(0); let made = 0, tuned = false;
+  for (const aid of Object.keys(state.assets)) if (els[aid] && oilPlan(aid)) tuned = true;
+  if (tuned) save();
   for (const [aid, a] of Object.entries(state.assets)){
     if (!a.schedules?.length || !els[aid] || !isAsset(aid)) continue;
     for (const sc of a.schedules){
@@ -1024,8 +1026,60 @@ function runSchedules(){
   if (made){ save(); toast(made === 1 ? '1 maintenance task is coming due' : made + ' maintenance tasks are coming due'); }
   return made;
 }
+/* ================= Vehicle oil changes =================
+   On a Vehicle, the "Oil change…" schedule repeats every 3 months (14 days' notice) and the miles fields keep themselves up to date:
+   Next oil change = Last oil change + "Oil change every (mi)" (default 3,000). The oil filter is changed every 2nd oil change
+   and the air filter every 4th, tracked by miles (Next = Last + 2× / 4× the oil interval). When an oil change is logged at a
+   mileage that reaches a filter's next mileage (within half an interval), that filter counts as changed too.
+   The schedule's name says what the next change includes, e.g. "Oil change + oil filter (next at 187,770 mi)". */
+const OIL = {last:'Last oil change (mi)', next:'Next oil change (mi)', every:'Oil change every (mi)', miles:'Mileage',
+  filters: [['oil filter', 'Last oil filter (mi)', 'Next oil filter (mi)', 2], ['air filter', 'Last air filter (mi)', 'Next air filter (mi)', 4]]};
+const miNum = v => +String(v ?? '').replace(/[^\d.]/g, '') || 0, miFmt = n => Math.round(n).toLocaleString('en-US');
+const oilSched = a => (a.schedules || []).find(s => /^oil change/i.test(s.name));
+function oilMiles(aid, newLast, oldLast){         // an oil change was logged at newLast miles: roll the filters that were due
+  const f = A(aid).fields, every = miNum(f[OIL.every]) || 3000;
+  if (!(newLast > oldLast)) return [];
+  const did = [];
+  for (const [label, lk, nk] of OIL.filters){ const nx = miNum(f[nk]); if (nx && newLast + every / 2 >= nx){ f[lk] = miFmt(newLast); f[nk] = ''; did.push(label); } }
+  f[OIL.next] = '';
+  return did;
+}
+function oilPlan(aid){                            // fill in what follows from the last-change miles; true if anything changed
+  if (catOf(aid) !== 'Vehicle' || !state.assets[aid]) return false;
+  const a = state.assets[aid], f = a.fields || (a.fields = {}), sc = oilSched(a), before = JSON.stringify([f, sc]);
+  const every = miNum(f[OIL.every]) || 3000, last = miNum(f[OIL.last]);
+  if (last && (!miNum(f[OIL.next]) || miNum(f[OIL.next]) <= last)) f[OIL.next] = miFmt(last + every);
+  for (const [, lk, nk, k] of OIL.filters){ const L = miNum(f[lk]); if (L && (!miNum(f[nk]) || miNum(f[nk]) <= L)) f[nk] = miFmt(L + every * k); }
+  if (sc){
+    if (!sc.every){ sc.every = 3; sc.unit = 'months'; sc.lead = 14; if (sc.last) sc.next = addInterval(sc.last, 3, 'months'); }
+    const nx = miNum(f[OIL.next]);
+    if (nx){ const inc = OIL.filters.filter(([, , nk]) => miNum(f[nk]) && miNum(f[nk]) <= nx + every / 2).map(([l]) => l);
+      sc.name = ['Oil change', ...inc].join(' + ') + ' (next at ' + miFmt(nx) + ' mi)'; }
+  }
+  return JSON.stringify([f, sc]) !== before;
+}
+function oilEdited(aid, field, oldV, newV){       // a miles field was edited by hand
+  if (catOf(aid) !== 'Vehicle') return;
+  const f = A(aid).fields;
+  if (field === OIL.last) oilMiles(aid, miNum(newV), miNum(oldV));
+  else if (field === OIL.every){ f[OIL.next] = ''; OIL.filters.forEach(([, , nk]) => { f[nk] = ''; }); }
+  else OIL.filters.forEach(([, lk, nk]) => { if (field === lk) f[nk] = ''; });
+  oilPlan(aid);
+}
 function scheduleDone(t){                       // a schedule's task was marked done
   const sc = t.sched && state.assets[t.sched.asset]?.schedules?.find(x => x.id === t.sched.id); if (!sc) return;
+  const aid = t.sched.asset;
+  if (catOf(aid) === 'Vehicle' && sc === oilSched(state.assets[aid])){
+    const f = A(aid).fields, odo = miNum(f[OIL.miles]), old = miNum(f[OIL.last]);
+    let did = [];
+    if (odo > old){ f[OIL.last] = miFmt(odo); did = oilMiles(aid, odo, old); }
+    if (!sc.every){ sc.every = 3; sc.unit = 'months'; sc.lead = 14; }
+    sc.last = iso(0); sc.next = addInterval(sc.last, +sc.every, sc.unit);
+    oilPlan(aid);
+    logTo(t, (odo > old ? 'logged it at ' + miFmt(odo) + ' mi' + (did.length ? ' (with new ' + did.join(' and ') + ')' : '') : 'logged it. Update "Last oil change (mi)" on the vehicle if the mileage changed') +
+      '. Next: ' + (f[OIL.next] ? f[OIL.next] + ' mi or ' : '') + fmtDay(sc.next) + ', whichever comes first');
+    return;
+  }
   sc.last = iso(0);
   sc.next = sc.every ? addInterval(sc.last, +sc.every, sc.unit) : '';
   logTo(t, sc.next ? 'logged it on the schedule. Next due ' + fmtDay(sc.next) : 'logged it on the schedule. Set the next due date on the asset');
@@ -2333,7 +2387,7 @@ const Table = (() => {
   function setAsset(id, k, v){
     if (k === 'name'){ v = String(v).trim(); if (isRoom(id) || !v || v === nameOf(id)) return false; A(id).name = v; return true; }
     if (k === 'category'){ if (isRoom(id) || !v || v === catOf(id)) return false; A(id).category = v; return true; }
-    if (k.startsWith('f:')){ const f = k.slice(2), cur = state.assets[id]?.fields?.[f] || ''; if (cur === v) return false; A(id).fields[f] = v; return true; }
+    if (k.startsWith('f:')){ const f = k.slice(2), cur = state.assets[id]?.fields?.[f] || ''; if (cur === v) return false; A(id).fields[f] = v; oilEdited(id, f, cur, v); return true; }
     return false;
   }
   function setSched(sc, k, v){
@@ -3077,7 +3131,9 @@ panel.addEventListener('change', e => {
   }
   if (sel?.kind === 'asset'){
     const a = A(sel.id);
-    if (el.dataset.af !== undefined){ a.fields[el.dataset.af] = el.value; save(); toast('Saved'); return; }
+    if (el.dataset.af !== undefined){ const k = el.dataset.af, old = a.fields[k]; a.fields[k] = el.value;
+      if (/\(mi\)$|^Mileage$/.test(k) && catOf(sel.id) === 'Vehicle'){ oilEdited(sel.id, k, old, el.value); save(); runSchedules(); renderPanel(); toast('Saved'); return; }
+      save(); toast('Saved'); return; }
     if (el.dataset.schf){
       const sc = a.schedules[+el.dataset.i], k = el.dataset.schf;
       if (k === 'name') sc.name = el.value.trim() || sc.name;
