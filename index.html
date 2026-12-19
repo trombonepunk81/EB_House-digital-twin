@@ -1877,6 +1877,7 @@ async function markImported(id){
 async function readPack(file){
   const z = await XL.unzip(await file.arrayBuffer());
   let m; try { m = JSON.parse(await z.text('manifest.json') || 'null'); } catch(e){ m = null; }
+  if (m?.request === 'eb-twin-nameplates') throw new Error("that's a file of photos for Claude to read, not an update pack. Leave it in Files for Claude and tell Claude; the update arrives here by itself");
   if (!m || m.pack !== 'eb-twin-update') throw new Error("it isn't an EB House Twin update pack");
   const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's'), lines = [];
   (m.assets || []).forEach(x => {
@@ -1910,7 +1911,7 @@ async function applyPack(){
       if (x.category && x.category !== catOf(x.id)){ a.category = x.category; n++; }
       for (const [k, v] of Object.entries(x.fields || {})){
         const old = String(a.fields[k] || '').trim(); if (old === String(v).trim()) continue;
-        if (old && k !== 'Notes') moved.push('Earlier ' + k + ': ' + old);
+        if (old && k !== 'Notes' && x.keepOld !== false) moved.push('Earlier ' + k + ': ' + old);   // keepOld:false = a correction, nothing to keep
         a.fields[k] = v; n++;
       }
       const add = [x.notesAppend, ...moved].filter(t => t && !String(a.fields.Notes || '').includes(t));
