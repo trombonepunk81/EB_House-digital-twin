@@ -1781,13 +1781,13 @@ async function makeReadFile(){
     const blob = new Blob([XL.zip([{name: 'manifest.json', text: JSON.stringify(manifest, null, 1)}, ...files])], {type: 'application/zip'});
     const fname = 'Nameplates for Claude ' + iso(0) + '.zip', file = new File([blob], fname, {type: 'application/zip'});
     if (navigator.canShare?.({files: [file]}) && matchMedia('(pointer: coarse)').matches){
-      await navigator.share({files: [file], title: fname}).catch(e => { if (e.name !== 'AbortError') throw e; throw new Error('cancelled'); });
+      await navigator.share({files: [file]}).catch(e => { if (e.name !== 'AbortError') throw e; throw new Error('cancelled'); });
     } else {
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click();
       setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
     }
     q.forEach(({r}) => { r.readSent = Date.now(); }); save();
-    toast('File ready: send it to Claude in your EB House Twin chat');
+    toast('Saved. Put it in Google Drive › 3407 › Files for Claude, then tell Claude.');
   } catch(e){ if (e.message !== 'cancelled') toast('Could not make the file: ' + e.message); }
   packBusy = false; renderPanel();
 }
@@ -1899,7 +1899,7 @@ function packSection(){
     <p class="hint">Asset details and photos prepared for you (for example read from nameplate photos) arrive here. You see what a pack changes before anything is saved, and old values are kept in Notes.</p>
     ${waiting}
     ${(() => { const q = readQueue(); if (!q.length) return ''; const na = new Set(q.map(x => x.aid)).size;
-      return `<div class="readq"><div><strong>${q.length} nameplate photo${q.length === 1 ? '' : 's'} to read</strong><span class="hint">${na === 1 ? nameOf(q[0].aid) : na + ' assets'} · make a file, then send it to Claude in chat</span></div>
+      return `<div class="readq"><div><strong>${q.length} nameplate photo${q.length === 1 ? '' : 's'} to read</strong><span class="hint">${na === 1 ? nameOf(q[0].aid) : na + ' assets'} · make a file, save it to Google Drive › 3407 › Files for Claude, then tell Claude</span></div>
         <button type="button" class="primary sm" data-act="makeread"${packBusy ? ' disabled' : ''}>${packBusy ? 'Working…' : 'Make file for Claude'}</button></div>`; })()}
     ${pack ? `<div class="packprev"><strong>${esc(pack.m.title || pack.file)}</strong><ul>${pack.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
         <div class="tvbtns"><button type="button" class="primary" data-act="packapply"${packBusy ? ' disabled' : ''}>${packBusy ? 'Importing…' : 'Import it'}</button><button type="button" class="ghost" data-act="packcancel"${packBusy ? ' disabled' : ''}>Cancel</button></div></div>`
