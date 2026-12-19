@@ -596,7 +596,8 @@ const DEFAULT_CAT_FIELDS = {
   'Furniture': [F('Purchased','date'), F('Cost'), F('Store')],
   'Door / window': [F('Manufacturer'), F('Model'), F('Size'), F('Install date','date')],
   'Structure': [F('Material'), F('Install date','date'), F('Installer')],
-  'Vehicle': [F('Year / make / model'), F('Mileage'), F('Last oil change (mi)'), F('Next oil change (mi)'), F('Oil change every (mi)'), F('Last oil filter (mi)'), F('Next oil filter (mi)'), F('Last air filter (mi)'), F('Next air filter (mi)'), F('Oil type / qty / socket'), F('Oil filter'), F('Air filter'), F('VIN'), F('Plate')],
+  'Vehicle': [F('Year / make / model'), F('Mileage'), F('Last oil change (mi)'), F('Next oil change (mi)'), F('Oil change every (mi)'), F('Last oil filter (mi)'), F('Next oil filter (mi)'), F('Last air filter (mi)'), F('Next air filter (mi)'), F('Oil type / qty / socket'), F('Oil filter'), F('Air filter'), F('VIN'), F('Plate'),
+    F('Tire size','text',NP), F('Tire pressure front (psi)','text',NP), F('Tire pressure rear (psi)','text',NP), F('Spare tire (psi)','text',NP), F('Seating / max load','text',NP), F('Manufactured','text',NP), F('GVWR','text',NP), F('GAWR front / rear','text',NP), F('Paint / trim code','text',NP), F('Full nameplate','long',NP)],
   'Landscape': [F('Species / type'), F('Planted','date')], 'Other': BASE };
 const MAX_FILE = 25 * 1024 * 1024;
 
