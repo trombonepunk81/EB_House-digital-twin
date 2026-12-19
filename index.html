@@ -380,6 +380,7 @@ textarea.mono { font: 400 13px/1.45 var(--mono); }
 .assetlink select { flex: 1; min-width: 0; }
 .scanres { border: 1.5px solid var(--accent); border-radius: 12px; padding: 12px; }
 .scanres h3 { margin-top: 0; }
+.scanres.err { border-color: var(--high); }
 .scanres p { margin: 0 0 8px; font-size: .9rem; }
 .scanlist { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 10px; }
 .scanlist li { display: grid; gap: 4px; }
@@ -1520,7 +1521,8 @@ function assetView(id){
       const items = idx.filter(([f]) => f.g === g); if (!items.length) return '';
       const filled = items.filter(([f]) => val(f)).length, plates = g === NP ? (a.nameplate || []).length : 0;
       if (VIEW && !filled && !plates) return '';
-      return `<details class="fgroup"${filled || plates ? ' open' : ''}><summary><span>${esc(g)}</span><span class="n">${filled} of ${items.length}</span></summary>
+      const open = filled || plates || openGroups.has(id + '|' + g) || (g === NP && (scanBusy === id || scanErr?.id === id));
+      return `<details class="fgroup" data-group="${esc(g)}"${open ? ' open' : ''}><summary><span>${esc(g)}</span><span class="n">${filled} of ${items.length}</span></summary>
         ${g === NP ? photoStrip(id, 'plate') : ''}<div class="grid2">${items.filter(shown).map(([f, i]) => fieldInput(id, f, i, vals)).join('')}</div></details>`;
     };
     const nPhotos = (a.photos || []).length;
@@ -1568,7 +1570,12 @@ function photoStrip(id, slot){
 }
 
 /* ---------- Nameplate scan: Claude reads a label photo (via the daily-digest function) and proposes field values ---------- */
-let scanRes = null, scanBusy = null;
+let scanRes = null, scanBusy = null, scanErr = null;
+const openGroups = new Set();
+panel.addEventListener('toggle', e => {
+  const d = e.target; if (!d.matches?.('details.fgroup') || sel?.kind !== 'asset') return;
+  const k = sel.id + '|' + d.dataset.group; d.open ? openGroups.add(k) : openGroups.delete(k);
+}, true);
 function scanButtons(id, list){
   if (!Cloud.on()) return '<span class="hint">Sign in to scan nameplates.</span>';
   if (scanBusy === id) return '<span class="scanbusy">Reading the nameplate…</span>';
@@ -1578,19 +1585,34 @@ function scanButtons(id, list){
 const blobToB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); });
 async function scanNameplate(id, blob, isNew){
   const cat = catOf(id), defs = (state.catFields[cat] || []).filter(f => f.type !== 'asset' && f.name !== 'Circuit #' && (FGROUPS.slice(0, 2).includes(f.g) || f.name === 'Service contact' || f.name === 'Filter size'));
-  scanBusy = id; scanRes = null; renderPanel();
+  scanBusy = id; scanRes = null; scanErr = null; renderPanel();
   try {
-    const small = await shrinkToBlob(blob, 2000);
-    const r = await Cloud.api('/functions/v1/daily-digest?action=scan', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({image: await blobToB64(small), mime: 'image/jpeg', asset: nameOf(id), category: cat, fields: defs.map(f => ({name: f.name, type: f.type}))})});
+    let small; try { small = await shrinkToBlob(blob, 2000); } catch(e){ throw new Error("this phone couldn't open that photo. Try taking it with the camera instead of picking a saved one."); }
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 90000);
+    let r;
+    try {
+      r = await Cloud.api('/functions/v1/daily-digest?action=scan', {method:'POST', headers:{'Content-Type':'application/json'}, signal: ctl.signal,
+        body: JSON.stringify({image: await blobToB64(small), mime: 'image/jpeg', asset: nameOf(id), category: cat, fields: defs.map(f => ({name: f.name, type: f.type}))})});
+    } catch(e){ throw e.name === 'AbortError' ? new Error('no answer after 90 seconds. Check the connection and try again.') : e; }
+    finally { clearTimeout(timer); }
     const j = await r.json();
     if (!j.readable) toast("Couldn't read a nameplate in that photo. Try a closer, sharper shot.");
     const cur = A(id).fields, rows = Object.entries(j.fields || {}).map(([k, v]) => [k, String(v || '').trim()]).filter(([k, v]) => v && v !== String(cur[k] || '').trim());
     scanRes = {id, rows, uncertain: new Set(j.uncertain || []), notes: j.notes || '', photo: isNew ? small : null, readable: j.readable};
-  } catch(e){ toast('Scan failed: ' + e.message); }
-  scanBusy = null; if (sel?.kind === 'asset' && sel.id === id){ assetTab = 'details'; renderPanel(); }
+  } catch(e){ scanErr = {id, msg: e.message || String(e)}; }
+  scanBusy = null; if (sel?.kind === 'asset' && sel.id === id){ assetTab = 'details'; renderPanel(); } else if (scanErr) toast('Scan failed: ' + scanErr.msg);
 }
 function scanPanel(id){
+  if (scanBusy === id) return `<section class="sect scanres"><h3>Nameplate scan</h3><p class="scanbusy">Reading the nameplate… this usually takes 10–20 seconds.</p></section>`;
+  if (scanErr?.id === id){
+    const m = scanErr.msg, help = /not set up/i.test(m) ? 'The ANTHROPIC_API_KEY secret is missing in Supabase (Edge Functions → Secrets).'
+      : /household member|401/i.test(m) ? 'Sign in again on this device, then retry.'
+      : /credit|balance|billing/i.test(m) ? 'The Anthropic account needs credits (console.anthropic.com → Billing).'
+      : /invalid x-api-key|authentication/i.test(m) ? 'The API key in Supabase looks wrong. Create a new one and replace the secret.'
+      : /model/i.test(m) ? 'The AI model name needs updating in the app. Send this message to Claude.' : '';
+    return `<section class="sect scanres err"><h3>Nameplate scan didn't work</h3><p><b>${esc(m)}</b></p>${help ? `<p>${esc(help)}</p>` : ''}
+      <div class="tvbtns"><button type="button" class="ghost" data-act="scanerrclose">OK</button></div></section>`;
+  }
   if (!scanRes || scanRes.id !== id) return '';
   const cur = A(id).fields, defs = state.catFields[catOf(id)] || [], type = k => defs.find(f => f.name === k)?.type;
   const row = ([k, v], i) => {
@@ -2891,6 +2913,7 @@ panel.addEventListener('click', e => {
     case 'packapply': applyPack(); break;
     case 'scanapply': applyScan(); break;
     case 'scancancel': scanRes = null; renderPanel(); break;
+    case 'scanerrclose': scanErr = null; renderPanel(); break;
     case 'scanplate': { const id = el.dataset.asset, list = A(id).nameplate || [], rid = list[list.length - 1];
       (async () => { let b = await dbGet('files', rid); if (!b){ const u = await refURL(rid); if (u) b = await (await fetch(u)).blob(); }
         if (b) scanNameplate(id, b, false); else toast('That photo is not on this device yet.'); })(); break; }
