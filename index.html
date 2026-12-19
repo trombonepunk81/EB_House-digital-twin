@@ -1571,6 +1571,7 @@ function photoStrip(id, slot){
 
 /* ---------- Nameplate scan: Claude reads a label photo (via the daily-digest function) and proposes field values ---------- */
 let scanRes = null, scanBusy = null, scanErr = null;
+const URL0FN = 'https://eyiltflydxskkclwdzix.supabase.co/functions/v1/daily-digest';
 const openGroups = new Set();
 panel.addEventListener('toggle', e => {
   const d = e.target; if (!d.matches?.('details.fgroup') || sel?.kind !== 'asset') return;
@@ -1587,14 +1588,29 @@ async function scanNameplate(id, blob, isNew){
   const cat = catOf(id), defs = (state.catFields[cat] || []).filter(f => f.type !== 'asset' && f.name !== 'Circuit #' && (FGROUPS.slice(0, 2).includes(f.g) || f.name === 'Service contact' || f.name === 'Filter size'));
   scanBusy = id; scanRes = null; scanErr = null; renderPanel();
   try {
-    let small; try { small = await shrinkToBlob(blob, 2000); } catch(e){ throw new Error("this phone couldn't open that photo. Try taking it with the camera instead of picking a saved one."); }
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 90000);
+    let small;
+    const send = async max => {
+      try { small = await shrinkToBlob(blob, max); } catch(e){ throw new Error("this phone couldn't open that photo. Try taking it with the camera instead of picking a saved one."); }
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 90000);
+      try {
+        return await Cloud.api('/functions/v1/daily-digest?action=scan', {method:'POST', headers:{'Content-Type':'application/json'}, signal: ctl.signal,
+          body: JSON.stringify({image: await blobToB64(small), mime: 'image/jpeg', asset: nameOf(id), category: cat, fields: defs.map(f => ({name: f.name, type: f.type}))})});
+      } catch(e){ if (e.name === 'AbortError') throw new Error('no answer after 90 seconds. Check the connection and try again.'); throw e; }
+      finally { clearTimeout(timer); }
+    };
     let r;
-    try {
-      r = await Cloud.api('/functions/v1/daily-digest?action=scan', {method:'POST', headers:{'Content-Type':'application/json'}, signal: ctl.signal,
-        body: JSON.stringify({image: await blobToB64(small), mime: 'image/jpeg', asset: nameOf(id), category: cat, fields: defs.map(f => ({name: f.name, type: f.type}))})});
-    } catch(e){ throw e.name === 'AbortError' ? new Error('no answer after 90 seconds. Check the connection and try again.') : e; }
-    finally { clearTimeout(timer); }
+    try { r = await send(1600); }
+    catch(e){
+      if (!(e instanceof TypeError)) throw e;                       // a network-level failure ("Load failed"): retry once with a smaller photo
+      try { r = await send(1100); }
+      catch(e2){
+        if (!(e2 instanceof TypeError)) throw e2;
+        const kb = Math.round((small?.size || 0) / 1024);
+        const ok = await fetch(URL0FN + '?action=vapid').then(x => x.ok, () => false);
+        throw new Error(ok ? `The function is reachable, but the photo upload (${kb} KB) failed twice ("${e2.message}"). Send this message to Claude.`
+                           : `Couldn't reach Supabase from this device ("${e2.message}"). Check the internet connection and try again.`);
+      }
+    }
     const j = await r.json();
     if (!j.readable) toast("Couldn't read a nameplate in that photo. Try a closer, sharper shot.");
     const cur = A(id).fields, rows = Object.entries(j.fields || {}).map(([k, v]) => [k, String(v || '').trim()]).filter(([k, v]) => v && v !== String(cur[k] || '').trim());
