@@ -467,7 +467,7 @@ html.shell .mbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0;
   padding: 6px max(12px, env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(12px, env(safe-area-inset-left,0px)); }
 .mbar button { flex: 1; border: 0; background: none; color: var(--muted); font: 600 .8rem var(--display); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px; border-radius: 10px; cursor: pointer; }
 .mbar button[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
-html.shell .app { gap: 8px; padding-bottom: calc(80px + env(safe-area-inset-bottom,0px)); }
+html.shell .app { gap: 8px; padding-bottom: var(--mbar-space, calc(96px + env(safe-area-inset-bottom,0px))); }   /* --mbar-space: measured room under the bottom bar */
 html.shell h1 { font-size: 1.25rem; }
 html.shell .filterbar { position: relative; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
 html.shell .filterbar::-webkit-scrollbar { display: none; }
@@ -1364,8 +1364,21 @@ function applyShell(){
   h.classList.toggle('shell', on); h.classList.toggle('m-map', on && mobileMode === 'map'); h.classList.toggle('m-details', on && mobileMode === 'details');
   document.querySelectorAll('#mbar [data-m]').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === mobileMode));
   const l = $('mbar-l'); if (l) l.textContent = !sel ? 'List' : sel.kind === 'settings' ? 'Settings' : sel.kind === 'new' ? 'New task' : 'Details';
-  renderPeek(); requestAnimationFrame(queueOverlay);
+  renderPeek(); requestAnimationFrame(queueOverlay); requestAnimationFrame(padForBar);
 }
+/* Leave room below the page for the fixed bottom bar: its own height, or more if iOS has drawn it higher than the
+   screen's bottom edge (happens after switching between the Twin and List screens), plus a little breathing room. */
+function padForBar(){
+  const bar = $('mbar'), h = document.documentElement;
+  if (!bar || !h.classList.contains('shell')){ h.style.removeProperty('--mbar-space'); return; }
+  const r = bar.getBoundingClientRect(), vh = window.visualViewport?.height || innerHeight;
+  if (!r.height) return;
+  const space = Math.ceil(Math.max(r.height, vh - r.top) + 24);
+  if (h.style.getPropertyValue('--mbar-space') !== space + 'px') h.style.setProperty('--mbar-space', space + 'px');
+}
+{ let t; const later = () => { clearTimeout(t); t = setTimeout(padForBar, 120); };
+  addEventListener('resize', later); addEventListener('scroll', later, {passive: true}); addEventListener('orientationchange', later);
+  window.visualViewport?.addEventListener('resize', later); }
 function setMode(m){
   if (!shellOn()) return;
   const was = mobileMode; mobileMode = m; applyShell();
