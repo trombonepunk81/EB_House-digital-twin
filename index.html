@@ -247,6 +247,12 @@ ul.tasks, ul.assets, ul.comments, ul.reflist, ul.setlist { list-style: none; mar
 .checks { display: grid; gap: 8px; }
 .chk { display: flex; gap: 8px; align-items: center; font-size: .9rem; }
 .chk input { width: 20px; height: 20px; accent-color: var(--accent); }
+.logform { display: grid; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+.log { list-style: none; margin: 0; padding: 0; display: grid; }
+.logi { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.logd { font-size: .82rem; color: var(--muted); padding-top: 2px; }
+.logw { font-weight: 600; overflow-wrap: anywhere; } .logm { font-size: .82rem; color: var(--muted); } .logn { font-size: .86rem; white-space: pre-line; margin-top: 4px; }
+@media (max-width: 420px){ .logi { grid-template-columns: 1fr auto; } .logd { grid-column: 1 / -1; padding: 0; } }
 .scheds { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .sched { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 8px; }
 .sched.late { border-color: var(--high); }
@@ -596,7 +602,7 @@ const DEFAULT_CAT_FIELDS = {
   'Furniture': [F('Purchased','date'), F('Cost'), F('Store')],
   'Door / window': [F('Manufacturer'), F('Model'), F('Size'), F('Install date','date')],
   'Structure': [F('Material'), F('Install date','date'), F('Installer')],
-  'Vehicle': [F('Year / make / model'), F('Mileage'), F('Last oil change (mi)'), F('Next oil change (mi)'), F('Oil change every (mi)'), F('Last oil filter (mi)'), F('Next oil filter (mi)'), F('Last air filter (mi)'), F('Next air filter (mi)'), F('Oil type / qty / socket'), F('Oil filter'), F('Air filter'), F('VIN'), F('Plate'),
+  'Vehicle': [F('Year / make / model'), F('Mileage'), F('Last oil change (mi)'), F('Next oil change (mi)'), F('Oil change every (mi)'), F('Last oil filter (mi)'), F('Next oil filter (mi)'), F('Last air filter (mi)'), F('Next air filter (mi)'), F('Tire rotation every (mi)'), F('Last tire rotation (mi)'), F('Next tire rotation (mi)'), F('Oil type / qty / socket'), F('Oil filter'), F('Air filter'), F('VIN'), F('Plate'),
     F('Tire size','text',NP), F('Tire pressure front (psi)','text',NP), F('Tire pressure rear (psi)','text',NP), F('Spare tire (psi)','text',NP), F('Seating / max load','text',NP), F('Manufactured','text',NP), F('GVWR','text',NP), F('GAWR front / rear','text',NP), F('Paint / trim code','text',NP), F('Full nameplate','long',NP)],
   'Landscape': [F('Species / type'), F('Planted','date')], 'Other': BASE };
 const MAX_FILE = 25 * 1024 * 1024;
@@ -985,7 +991,8 @@ function passes(t){
 }
 function logTo(t, text){
   const at = Date.now(); t.comments.push({id:uid(), by:state.me, at, text, sys:true});
-  if (text === 'marked this done') t.doneAt = at; else if (text === 'reopened this') delete t.doneAt;   // completed date, for history and analytics
+  if (text === 'marked this done'){ t.doneAt = at; const odo = miNum(state.assets[t.assetId]?.fields?.Mileage); if (odo && catOf(t.assetId) === 'Vehicle') t.miAt = odo; }
+  else if (text === 'reopened this'){ delete t.doneAt; delete t.miAt; }   // completed date, for history and analytics
 }
 
 /* ================= Maintenance schedules =================
@@ -1024,6 +1031,19 @@ function runSchedules(){
       state.tasks.push(t); made++;
     }
   }
+  for (const [aid, a] of Object.entries(state.assets)){              // tire rotation comes due by miles
+    if (!els[aid] || catOf(aid) !== 'Vehicle') continue;
+    const nx = miNum(a.fields?.[TIRE.next]), odo = miNum(a.fields?.[OIL.miles]);
+    if (!nx || !odo || odo < nx - 500) continue;
+    const tid = ('tire' + aid + nx).replace(/[^A-Za-z0-9]/g, '');
+    if (taskById(tid) || state.tasks.some(t => t.assetId === aid && t.status === 'open' && /rotat/i.test(t.title))) continue;
+    const e = els[aid], x = e.c[0], y = e.c[1];
+    state.tasks.push({id:tid, title:'Rotate tires (due at ' + miFmt(nx) + ' mi) · ' + nameOf(aid), typeId: (state.types.find(ty => /maint/i.test(ty.name)) || state.types[0]).id,
+      assetId:aid, level:e.level, x, y, z:null, roomId: roomAt(e.level, x, y), status:'open', assignee:state.me, due:iso(0), priority:'med',
+      created:Date.now(), by:'Schedule', refs:[], comments:[{id:uid(), by:'Schedule', at:Date.now(), sys:true,
+        text:'created this because the mileage (' + miFmt(odo) + ' mi) is within 500 mi of the next tire rotation. Add a note with the mileage when you do it, e.g. "Rotated at ' + miFmt(nx) + ' miles"'}]});
+    made++;
+  }
   if (made){ save(); toast(made === 1 ? '1 maintenance task is coming due' : made + ' maintenance tasks are coming due'); }
   return made;
 }
@@ -1045,9 +1065,61 @@ function oilMiles(aid, newLast, oldLast){         // an oil change was logged at
   f[OIL.next] = '';
   return did;
 }
+/* ================= Maintenance log =================
+   Equipment and vehicles (not rooms, areas, trees…) get a Log tab: every task done on the asset shows there by itself,
+   plus entries added by hand, A(id).log = [{id, date, what, miles, cost, by, notes, at, who}].
+   Miles come from the entry, from a note on the task like "Rotated at 182,083 miles", or from the odometer when it was done. */
+const LOG_CATS = new Set(['HVAC', 'Plumbing', 'Electrical', 'Electronics', 'Appliance', 'Vehicle']);
+const hasLog = id => !isRoom(id) && LOG_CATS.has(catOf(id));
+const dayOf = ms => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function milesIn(t){                              // the largest "N mi / N miles" in the task's own notes
+  let best = 0;
+  for (const c of t.comments || []) if (!c.sys) for (const m of String(c.text).matchAll(/(\d{1,3}(?:,\d{3})+|\d{4,7})\s*(?:mi\b|miles?\b)/gi)) best = Math.max(best, miNum(m[1]));
+  return best;
+}
+function logEntries(id){
+  const name = nameOf(id), tasks = state.tasks.filter(t => t.assetId === id && t.status === 'done' && !t.deleted).map(t => ({
+    kind: 'task', id: t.id, date: dayOf(t.doneAt || t.created || Date.now()), at: t.doneAt || 0,
+    what: t.title.replace(' · ' + name, ''), type: state.types.find(ty => ty.id === t.typeId)?.name || '', by: t.assignee || '',
+    miles: milesIn(t) || t.miAt || 0, notes: (t.comments || []).filter(c => !c.sys).map(c => c.text).join('\n')}));
+  const own = (state.assets[id]?.log || []).map(e => ({kind: 'manual', ...e, miles: miNum(e.miles)}));
+  return [...tasks, ...own].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.at || 0) - (a.at || 0));
+}
+function logSection(id){
+  const list = logEntries(id), car = catOf(id) === 'Vehicle';
+  const item = e => `<li class="logi">
+      <div class="logd">${esc(fmtDay(e.date))}</div>
+      <div class="logb"><div class="logw">${esc(e.what)}</div>
+        <div class="logm">${[e.kind === 'task' ? (e.type || 'Task') : 'Added by hand', e.miles ? miFmt(e.miles) + ' mi' : '', e.cost ? esc(e.cost) : '', e.by ? esc(e.by) : ''].filter(Boolean).join(' · ')}</div>
+        ${e.notes ? `<div class="logn">${esc(e.notes)}</div>` : ''}</div>
+      ${e.kind === 'task' ? `<button type="button" class="textbtn" data-act="logtask" data-id="${esc(e.id)}">Open</button>`
+        : VIEW ? '' : `<button type="button" class="rdel${armed === 'log:' + e.id ? ' arm' : ''}" data-act="dellog" data-id="${esc(e.id)}" aria-label="Remove ${esc(e.what)} from the log">${armed === 'log:' + e.id ? 'Remove' : '×'}</button>`}</li>`;
+  return `${VIEW ? '' : `<form class="logform" id="logform"><div class="grid2">
+      <label class="f">Date<input id="lg-date" type="date" value="${iso(0)}" required></label>
+      ${car ? `<label class="f">Miles<input id="lg-miles" inputmode="numeric" placeholder="e.g. 182,083" autocomplete="off"></label>` : `<label class="f">Cost<input id="lg-cost" placeholder="$" autocomplete="off"></label>`}
+      <label class="f full">What was done<input id="lg-what" required placeholder="${car ? 'e.g. Front brake pads and rotors' : 'e.g. Service visit, flushed the tank'}" autocomplete="off"></label>
+      ${car ? `<label class="f">Cost<input id="lg-cost" placeholder="$" autocomplete="off"></label>` : ''}
+      <label class="f${car ? '' : ' full'}">Who / shop<input id="lg-by" autocomplete="off"></label>
+      <label class="f full">Notes<textarea id="lg-notes" rows="2"></textarea></label></div>
+      <button class="primary" type="submit">Add to log</button></form>`}
+    ${list.length ? `<ul class="log">${list.map(item).join('')}</ul>` : '<p class="empty">Nothing logged yet.</p>'}
+    <p class="hint">Tasks marked done on this asset show up here by themselves.${car ? ' Put the mileage in a task note (like "Rotated at 182,083 miles") or update Mileage before marking it done.' : ''}</p>`;
+}
+/* Tire rotation (vehicles): Next = Last + "Tire rotation every (mi)" (blank = 10,000). Last comes from the newest done task or log
+   entry about rotating with a mileage. When Mileage gets within 500 mi of Next, a "Rotate tires" task appears. */
+const TIRE = {every: 'Tire rotation every (mi)', last: 'Last tire rotation (mi)', next: 'Next tire rotation (mi)'};
+function tirePlan(aid, f){
+  const entries = logEntries(aid), seen = Math.max(0, ...entries.map(e => e.miles || 0));
+  if (seen > miNum(f[OIL.miles])) f[OIL.miles] = miFmt(seen);              // keep the odometer up to date from the log
+  const rot = Math.max(0, ...entries.filter(e => /rotat/i.test(e.what)).map(e => e.miles || 0));
+  if (rot > miNum(f[TIRE.last])){ f[TIRE.last] = miFmt(rot); f[TIRE.next] = ''; }
+  const last = miNum(f[TIRE.last]), every = miNum(f[TIRE.every]) || 10000;
+  if (last && (!miNum(f[TIRE.next]) || miNum(f[TIRE.next]) <= last)) f[TIRE.next] = miFmt(last + every);
+}
 function oilPlan(aid){                            // fill in what follows from the last-change miles; true if anything changed
   if (catOf(aid) !== 'Vehicle' || !state.assets[aid]) return false;
   const a = state.assets[aid], f = a.fields || (a.fields = {}), sc = oilSched(a), before = JSON.stringify([f, sc]);
+  tirePlan(aid, f);
   const every = miNum(f[OIL.every]) || 3000, last = miNum(f[OIL.last]);
   if (last && (!miNum(f[OIL.next]) || miNum(f[OIL.next]) <= last)) f[OIL.next] = miFmt(last + every);
   for (const [, lk, nk, k] of OIL.filters){ const L = miNum(f[lk]); if (L && (!miNum(f[nk]) || miNum(f[nk]) <= L)) f[nk] = miFmt(L + every * k); }
@@ -1063,6 +1135,7 @@ function oilEdited(aid, field, oldV, newV){       // a miles field was edited by
   if (catOf(aid) !== 'Vehicle') return;
   const f = A(aid).fields;
   if (field === OIL.last) oilMiles(aid, miNum(newV), miNum(oldV));
+  else if (field === TIRE.last || field === TIRE.every) f[TIRE.next] = '';
   else if (field === OIL.every){ f[OIL.next] = ''; OIL.filters.forEach(([, , nk]) => { f[nk] = ''; }); }
   else OIL.filters.forEach(([, lk, nk]) => { if (field === lk) f[nk] = ''; });
   oilPlan(aid);
@@ -1582,8 +1655,10 @@ function assetView(id){
   const seg = `<div class="seg" role="group" aria-label="Asset sections">
     <button type="button" data-act="atab" data-tab="tasks" aria-pressed="${assetTab==='tasks'}">Tasks ${tasks.filter(t=>t.status==='open').length}</button>
     <button type="button" data-act="atab" data-tab="details" aria-pressed="${assetTab==='details'}">Details</button>
-    <button type="button" data-act="atab" data-tab="refs" aria-pressed="${assetTab==='refs'}">References ${refsN}</button></div>`;
+    ${hasLog(id) ? `<button type="button" data-act="atab" data-tab="log" aria-pressed="${assetTab==='log'}">Log ${logEntries(id).length}</button>` : ''}
+    <button type="button" data-act="atab" data-tab="refs" aria-pressed="${assetTab==='refs'}">${hasLog(id) ? 'Refs' : 'References'} ${refsN}</button></div>`;
   let body = '';
+  if (assetTab === 'log' && !hasLog(id)) assetTab = 'details';
   if (assetTab === 'tasks'){
     body = `<button type="button" class="primary" data-act="newtask-asset">+ Add task${room ? ' in this room' : ' to this asset'}</button>
       ${tasks.length ? `<ul class="tasks">${tasks.map(t => taskRow(t, id)).join('')}</ul>` : '<p class="empty">No tasks yet.</p>'}
@@ -1617,6 +1692,8 @@ function assetView(id){
       <form class="fieldadd" id="fieldform"><label class="vh" for="nf-name">New field name</label><input id="nf-name" placeholder="New field, e.g. Filter size" required autocomplete="off">
         <label class="vh" for="nf-type">Field type</label><select id="nf-type"><option value="text">Text</option><option value="date">Date</option><option value="long">Long text</option></select><button class="ghost" type="submit">Add</button></form>
       <p class="hint">Adds the field to every ${esc(cat)}${cat==='Room'?'':' asset'}, like the ones above.</p></section>`;
+  } else if (assetTab === 'log'){
+    body = logSection(id);
   } else {
     body = refsSection('asset:'+id, A(id).refs);
   }
@@ -3044,7 +3121,7 @@ $('filterbar').addEventListener('change', e => {
 panel.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'INPUT') return;
   const act = el.dataset.act, li = el.closest('[data-task]'), lt = li && taskById(li.dataset.task);
-  if (VIEW && !['back','home','mode','atab','opentask','gotoasset','viewref','openfile','table','tomap'].includes(act)) return;
+  if (VIEW && !['back','home','mode','atab','opentask','logtask','gotoasset','viewref','openfile','table','tomap'].includes(act)) return;
   const cur = sel?.kind === 'task' ? taskById(sel.id) : null;
   switch (act){
     case 'back': goBack(); break;
@@ -3060,6 +3137,9 @@ panel.addEventListener('click', e => {
     case 'layout': layoutPref = el.dataset.v; try { localStorage.setItem('ebTwin.layout', layoutPref); } catch(err){} mobileMode = 'details'; applyShell(); renderPanel(); toast(layoutPref === 'classic' ? 'Classic layout: scroll between the twin and details' : 'Twin and Details now switch with the bar at the bottom'); break;
     case 'table': Table.show(); break;
     case 'atab': assetTab = el.dataset.tab; armed = null; renderPanel(); break;
+    case 'logtask': openTask(el.dataset.id); break;
+    case 'dellog': { const k = 'log:' + el.dataset.id; if (armed !== k){ armed = k; renderPanel(); break; }
+      armed = null; const a = A(sel.id); a.log = (a.log || []).filter(e => e.id !== el.dataset.id); save(); renderPanel(); toast('Removed from the log'); break; }
     case 'opentask': if (lt) openTask(lt.id); break;
     case 'gotoasset': openAsset(el.dataset.asset); break;
     case 'toggle': if (lt){ lt.status = lt.status === 'open' ? 'done' : 'open'; logTo(lt, lt.status === 'done' ? 'marked this done' : 'reopened this'); if (lt.status === 'done') scheduleDone(lt); save(); renderSub(); renderPanel(); queueOverlay(); toast(lt.status === 'done' ? 'Marked done' : 'Reopened'); } break;
@@ -3208,6 +3288,13 @@ panel.addEventListener('submit', e => {
     state.refs[id] = {id, kind:'link', name:$('l-name').value.trim() || host(url), url, added:Date.now(), by:state.me};
     ownerRefs(owner).push(id); if (owner.startsWith('task:')) logTo(taskById(owner.slice(5)), 'added a link');
     linkOpen = null; save(); renderPanel(); toast('Link added'); return;
+  }
+  if (f.id === 'logform'){
+    const what = $('lg-what').value.trim(); if (!what) return;
+    const a = A(sel.id), miles = miNum($('lg-miles')?.value);
+    (a.log || (a.log = [])).push({id:uid(), date:$('lg-date').value || iso(0), what, miles: miles ? miFmt(miles) : '', cost:$('lg-cost').value.trim(),
+      by:$('lg-by').value.trim(), notes:$('lg-notes').value.trim(), at:Date.now(), who:state.me});
+    save(); runSchedules(); renderPanel(); toast('Added to the log'); return;
   }
   if (f.id === 'fieldform'){
     const name = $('nf-name').value.trim(), cat = catOf(sel.id); if (!name) return;
