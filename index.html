@@ -247,6 +247,8 @@ ul.tasks, ul.assets, ul.comments, ul.reflist, ul.setlist { list-style: none; mar
 .checks { display: grid; gap: 8px; }
 .chk { display: flex; gap: 8px; align-items: center; font-size: .9rem; }
 .chk input { width: 20px; height: 20px; accent-color: var(--accent); }
+.logform input, .logform textarea { min-width: 0; width: 100%; box-sizing: border-box; }
+.logform input[type=date] { -webkit-appearance: none; appearance: none; }
 .logform { display: grid; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
 .log { list-style: none; margin: 0; padding: 0; display: grid; }
 .logi { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -1080,7 +1082,7 @@ function milesIn(t){                              // the largest "N mi / N miles
 function logEntries(id){
   const name = nameOf(id), tasks = state.tasks.filter(t => t.assetId === id && t.status === 'done' && !t.deleted).map(t => ({
     kind: 'task', id: t.id, date: dayOf(t.doneAt || t.created || Date.now()), at: t.doneAt || 0,
-    what: t.title.replace(' · ' + name, ''), type: state.types.find(ty => ty.id === t.typeId)?.name || '', by: t.assignee || '',
+    what: t.sched ? t.title.split(' · ')[0] : t.title.replace(' · ' + name, ''), type: state.types.find(ty => ty.id === t.typeId)?.name || '', by: t.assignee || '',
     miles: milesIn(t) || t.miAt || 0, notes: (t.comments || []).filter(c => !c.sys).map(c => c.text).join('\n')}));
   const own = (state.assets[id]?.log || []).map(e => ({kind: 'manual', ...e, miles: miNum(e.miles)}));
   return [...tasks, ...own].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.at || 0) - (a.at || 0));
@@ -1092,7 +1094,7 @@ function logSection(id){
       <div class="logb"><div class="logw">${esc(e.what)}</div>
         <div class="logm">${[e.kind === 'task' ? (e.type || 'Task') : 'Added by hand', e.miles ? miFmt(e.miles) + ' mi' : '', e.cost ? esc(e.cost) : '', e.by ? esc(e.by) : ''].filter(Boolean).join(' · ')}</div>
         ${e.notes ? `<div class="logn">${esc(e.notes)}</div>` : ''}</div>
-      ${e.kind === 'task' ? `<button type="button" class="textbtn" data-act="logtask" data-id="${esc(e.id)}">Open</button>`
+      ${e.kind === 'task' ? `<button type="button" class="textbtn" data-act="logtask" data-id="${esc(e.id)}">View task</button>`
         : VIEW ? '' : `<button type="button" class="rdel${armed === 'log:' + e.id ? ' arm' : ''}" data-act="dellog" data-id="${esc(e.id)}" aria-label="Remove ${esc(e.what)} from the log">${armed === 'log:' + e.id ? 'Remove' : '×'}</button>`}</li>`;
   return `${VIEW ? '' : `<form class="logform" id="logform"><div class="grid2">
       <label class="f">Date<input id="lg-date" type="date" value="${iso(0)}" required></label>
